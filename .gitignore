@@ -6,3 +6,6 @@ venv/
 .venv/
 .pytest_cache/
 Problem_Statement.pdf
+.env.*
+!.env.example.env.*
+!.env.example
