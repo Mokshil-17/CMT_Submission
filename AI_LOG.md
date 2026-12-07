@@ -38,3 +38,13 @@
 - What: redrafting the 95 offline drafts with `openai/gpt-oss-20b` failed at first: "Failed to validate JSON" (HTTP 400) or JSON that could not be parsed. The model spent the 400-token budget on hidden reasoning.
 - How noticed: a 3-application test before touching `output/` fell back to offline 3/3; the raw response showed the error, and `reasoning_effort: "low"` returned complete JSON in 188 tokens.
 - Change: optional `LLM_REASONING_EFFORT` (sent only when set) and `--redraft-offline`. Ran on a copy first, then replaced `output/drafts.jsonl`: 204/205 model drafts (110 qwen3.8-27b + 94 gpt-oss-20b), 1 offline (APP-48812 failed twice).
+
+### 2026-12-07 — review said the v1.0 tag was on the wrong commit
+- What: in a critical review of the project, the AI read `.git/refs/tags/v1.0` (`98622a9`), saw it differed from `main` (`2bcb54e`) and reported that v1.0 might not be the final version.
+- How noticed: I asked it to check the tag. `git cat-file -t v1.0` printed `tag`: v1.0 is an annotated tag, `98622a9` is the tag object, and `v1.0^{commit}` was `2bcb54e`, both locally and on GitHub.
+- Change: the claim was withdrawn. Lesson: resolve a tag with `^{commit}` before comparing it with a commit.
+
+### 2026-12-07 — adding a new check to the committed drafts dropped a review reason
+- What: to add the new "possible duplicate" reason to `output/drafts.jsonl` without a model, the AI ran `--offline --redraft-offline`. That kept the 204 model drafts but redrafted the one offline draft (APP-48812) offline, which removed its reason "LLM draft failed (HTTPError); offline draft used instead". The README relies on that reason.
+- How noticed: the `git diff` of `output/drafts.jsonl` showed 3 changed lines where only 2 (the siblings) were expected; comparing APP-48812's `review_reasons` before and after showed the lost reason.
+- Change: that line was restored from git, and the diff was checked again (only the expected drafts changed). For the later expired-induction and name/email checks, a script listed every changed draft with what was added and what was lost (nothing), and confirmed a fresh run gives APP-48812 no new reasons.

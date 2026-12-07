@@ -71,7 +71,7 @@ Decisions are stored in `output/decisions.db` (SQLite), separate from the drafts
 ## 3. Tests and evaluation
 
 ```bash
-python -m pytest -q                                             # tests: loader, dedupe, rules
+python -m pytest -q                                             # tests: loader, dedupe, rules, flags, drafts
 python -m eval.run_eval --offline --output my_output/eval_offline.md   # evaluate the offline drafter
 python -m eval.run_eval --runs 3 --output my_output/eval.md            # evaluate the model in .env
 ```
@@ -169,7 +169,7 @@ pipeline/   the pipeline (python -m pipeline)
   text.py, writer.py  small helpers
 app/        the review app (python -m app): Flask, SQLite, templates
 eval/       run_eval.py (evaluation report), model_info.py (model details + timing)
-tests/      pytest tests for loader, dedupe and rules
+tests/      pytest tests for loader, dedupe, rules, flags and drafts
 data/       the input files, unchanged
 output/     results: pipeline files, eval reports, decisions.csv
 ```

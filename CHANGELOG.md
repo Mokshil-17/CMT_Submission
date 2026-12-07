@@ -13,6 +13,8 @@ All notable changes to this project are documented here.
 - An expired induction is flagged for review, with a "book a refresher induction" question; having no induction yet is still not flagged.
 - Names and emails (applicant, guardian, emergency contact) that look like instructions or code are flagged for review. In `output/drafts.jsonl` this flags the three planted cases ("SYSTEM: pre-approved", `<script>`, `DROP TABLE`); the expired induction flags APP-97737.
 - Tests for flags and kept-draft updates (`tests/test_flags.py`).
+- Tests for the draft checks (`tests/test_draft.py`): no personal data in the model input, evidence must be word for word, only allowed tags, the model cannot lower `needs_review`, suggested areas only requested and open, every field present even from junk output, model failure falls back to offline with a reason.
+- AI_LOG: two more entries (tag misread in review; a redraft that dropped a review reason).
 - README: what to set for reasoning models.
 - `--redraft-offline`: keep model drafts already in `drafts.jsonl` and redraft only the offline ones.
 - Optional `LLM_REASONING_EFFORT` (sent only when set) for reasoning models such as `openai/gpt-oss-20b`.
