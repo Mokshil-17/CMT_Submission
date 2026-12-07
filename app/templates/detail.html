@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ app_id }}</h2>
+<div class="cols">
+<section>
+  <h3>Application</h3>
+  {% if application %}
+  {% set a = application.applicant %}
+  <table>
+    <tr><th>Name</th><td>{{ a.name }}</td></tr>
+    <tr><th>Contact</th><td>{{ a.email }} {{ a.phone }}</td></tr>
+    <tr><th>Date of birth</th><td>{{ a.date_of_birth }}{% if a.stated_age is not none and a.stated_age != '' %} (stated age {{ a.stated_age }}){% endif %}</td></tr>
+    <tr><th>Guardian</th><td>{% if application.guardian %}{{ application.guardian.name }} ({{ application.guardian.relationship }}){% else %}—{% endif %}</td></tr>
+    <tr><th>Submitted</th><td>{{ application.submitted_at }} via {{ application.channel }}</td></tr>
+    <tr><th>Requested areas</th><td>{{ application.requested_areas|join(', ') }}</td></tr>
+    <tr><th>Availability</th><td>{{ application.availability.timezone or 'no time zone' }}:
+      {% for w in application.availability.windows %}{{ w.day }} {{ w['from'] }}–{{ w.to }}{% if not loop.last %}, {% endif %}{% endfor %}
+      {% if application.availability.notes %}<br>Notes: {{ application.availability.notes }}{% endif %}</td></tr>
+    <tr><th>Experience</th><td>{{ application.experience }}</td></tr>
+    <tr><th>Project idea</th><td>{{ application.project_idea }}</td></tr>
+    <tr><th>Inductions</th><td>{% for i in application.inductions %}{{ i.induction }} ({{ i.completed_on }}){% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</td></tr>
+  </table>
+  {% else %}<p>Original application not found in the input folder.</p>{% endif %}
+
+  <h3>Rule checks (computed by code)</h3>
+  <table>
+    <tr><th>Area</th><th>Check</th><th>Result</th><th>Detail</th></tr>
+    {% for c in checks %}
+    <tr class="{{ c.result }}"><td>{{ c.area_id }}</td><td>{{ c.check }}</td><td><b>{{ c.result }}</b></td><td>{{ c.detail }}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section>
+  <div class="draft">
+    <h2>AI DRAFT – not a decision</h2>
+    <p><small>drafted_by: <b>{{ draft.drafted_by }}</b>{% if draft.model %} · model: <b>{{ draft.model }}</b>{% endif %}</small></p>
+    <p>{{ draft.summary }}</p>
+    <p><b>Tags:</b> {{ draft.tags|join(', ') or 'none' }}</p>
+    <p><b>Needs review:</b> {{ 'yes' if draft.needs_review else 'no' }}</p>
+    {% if draft.review_reasons %}<ul>{% for r in draft.review_reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+    {% if draft.suggested_areas %}<p><b>Suggested areas:</b></p><ul>{% for s in draft.suggested_areas %}<li>{{ s.area_id }}: {{ s.reason }}</li>{% endfor %}</ul>{% endif %}
+    {% if draft.evidence %}<p><b>Evidence:</b></p><ul>{% for e in draft.evidence %}<li>{{ e.field }}: “{{ e.quote }}”</li>{% endfor %}</ul>{% endif %}
+    {% if draft.questions_for_staff %}<p><b>Questions for staff:</b></p><ul>{% for q in draft.questions_for_staff %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+
+  <h3>Your decision</h3>
+  {% if decision %}<p>Current: <b>{{ decisions[decision.decision] }}</b> by {{ decision.reviewer }} at {{ decision.decided_at }}{% if decision.reason %} — {{ decision.reason }}{% endif %}</p>{% else %}<p>No decision yet.</p>{% endif %}
+  <form method="post" action="{{ url_for('decide', app_id=app_id) }}">
+    <fieldset>
+      {% for key, label in decisions.items() %}
+        <label><input type="radio" name="decision" value="{{ key }}" required> {{ label }}</label><br>
+      {% endfor %}
+      <p><label>Reason (required to decline)<br><textarea name="reason" rows="3" cols="45"></textarea></label></p>
+      <p><label>Reviewer name <input name="reviewer" required></label></p>
+      <button>Save decision</button>
+    </fieldset>
+  </form>
+
+  <h3>History</h3>
+  <table>
+    <tr><th>When (UTC)</th><th>Who</th><th>Change</th><th>Reason</th></tr>
+    {% for h in history %}
+    <tr><td>{{ h.changed_at }}</td><td>{{ h.reviewer }}</td><td>{{ decisions.get(h.old_decision, '—') }} → {{ decisions[h.new_decision] }}</td><td>{{ h.reason }}</td></tr>
+    {% else %}<tr><td colspan="4">No changes yet.</td></tr>{% endfor %}
+  </table>
+</section>
+</div>
+{% endblock %}

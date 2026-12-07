@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<form class="filters" method="get">
+  <select name="status">
+    <option value="">Any status</option>
+    <option value="undecided" {% if args.status == 'undecided' %}selected{% endif %}>Undecided</option>
+    {% for key, label in decisions.items() %}
+      <option value="{{ key }}" {% if args.status == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="area">
+    <option value="">Any area</option>
+    {% for a in areas %}<option {% if args.area == a %}selected{% endif %}>{{ a }}</option>{% endfor %}
+  </select>
+  <select name="tag">
+    <option value="">Any tag</option>
+    {% for t in tags %}<option {% if args.tag == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+  </select>
+  <select name="needs_review">
+    <option value="">Needs review: any</option>
+    <option value="yes" {% if args.needs_review == 'yes' %}selected{% endif %}>Needs review: yes</option>
+    <option value="no" {% if args.needs_review == 'no' %}selected{% endif %}>Needs review: no</option>
+  </select>
+  <input name="q" placeholder="Search id, name, text" value="{{ args.q or '' }}">
+  <button>Filter</button> <a href="{{ url_for('index') }}">Clear</a>
+</form>
+<p>{{ items|length }} of {{ total }} applications</p>
+<table>
+  <tr><th>Application</th><th>Name</th><th>Areas</th><th>Tags (draft)</th><th>Needs review (draft)</th><th>Staff decision</th></tr>
+  {% for i in items %}
+  <tr>
+    <td><a href="{{ url_for('detail', app_id=i.id) }}">{{ i.id }}</a></td>
+    <td>{{ i.name }}</td>
+    <td>{{ i.areas|join(', ') }}</td>
+    <td>{{ i.tags|join(', ') }}</td>
+    <td>{% if i.needs_review %}<span class="badge review">yes</span>{% else %}no{% endif %}</td>
+    <td>{{ decisions.get(i.decision, '—') }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}
