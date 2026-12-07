@@ -2,13 +2,17 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [1.0] - 2026-12-07 (final; v1.0 tag moved here)
+### Added
+- `--redraft-offline`: keep model drafts already in `drafts.jsonl` and redraft only the offline ones.
+- Optional `LLM_REASONING_EFFORT` (sent only when set) for reasoning models such as `openai/gpt-oss-20b`.
 ### Changed
+- `output/drafts.jsonl`: the 95 offline drafts redrafted with `openai/gpt-oss-20b`; now 204/205 are model drafts.
 - README restructured: quick start first, numbered sections, own runs go to `my_output/` so the committed `output/` is not overwritten.
 - `.gitignore` fixed (a broken `.env` line) and now also ignores `NOTES.md` and `my_output/`; `NOTES.md` removed from the repository.
 - `output/decisions.csv`: decisions recorded in the review app.
 
-## [1.0] - 2026-12-07
+## [1.0 – first tag] - 2026-12-07
 ### Added
 - LLM drafter (`pipeline/drafter_llm.py`): OpenAI-compatible chat completions via env vars / .env, temperature 0, max_tokens 400, JSON mode with automatic fallback, timeout + 2 retries, stops calling after 3 failures in a row, per-application fallback to offline.
 - Prompt marks applicant text as untrusted data inside `<application_data>` tags; one synthetic negation example.

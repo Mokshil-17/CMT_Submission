@@ -33,3 +33,8 @@
 - What: the hosted output run (qwen/qwen3.8-27b on Groq) drafted 110 of 205 applications. Then Groq returned HTTP 429 "tokens per day (TPD): Limit 200000, Used 199237". The two hosted eval runs had already used most of the daily budget. The AI had not checked the per-day token limit before planning the run; it only looked at the per-minute limits.
 - How it was noticed: progress lines slowed to 61–121 s per draft; the new WARNING printed when the safeguard tripped; one diagnostic request showed the 429 body naming the TPD limit.
 - Decision (mine): commit `output/` as produced (110 llm + 95 offline, each fallback with a review reason) and state the counts in the README, rather than add new re-drafting code.
+
+### 2026-12-07 — reasoning model returned no JSON
+- What: redrafting the 95 offline drafts with `openai/gpt-oss-20b` failed at first: "Failed to validate JSON" (HTTP 400) or JSON that could not be parsed. The model spent the 400-token budget on hidden reasoning.
+- How noticed: a 3-application test before touching `output/` fell back to offline 3/3; the raw response showed the error, and `reasoning_effort: "low"` returned complete JSON in 188 tokens.
+- Change: optional `LLM_REASONING_EFFORT` (sent only when set) and `--redraft-offline`. Ran on a copy first, then replaced `output/drafts.jsonl`: 204/205 model drafts (110 qwen3.8-27b + 94 gpt-oss-20b), 1 offline (APP-48812 failed twice).

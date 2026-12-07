@@ -38,6 +38,7 @@ Activate the venv again (`venv\Scripts\activate`) in every new terminal. Run all
 python -m pipeline --input data --output my_output --offline   # no network, no key
 python -m pipeline --input data --output my_output             # with a language model (see section 4)
 python -m pipeline --input data --output my_output --limit 5   # only draft the first 5 (for testing)
+python -m pipeline --input data --output my_output --redraft-offline   # keep existing model drafts, redraft only offline ones
 ```
 
 It writes these files to the output folder (created if missing):
@@ -97,6 +98,7 @@ copy .env.example .env               # macOS/Linux: cp .env.example .env
 | `LLM_MODEL` | `qwen2.5:3b-instruct` | `qwen/qwen3.8-27b` |
 | `LLM_API_KEY` | `ollama` | your key from https://console.groq.com/keys |
 | `LLM_TIMEOUT` (optional) | e.g. `180` on a slow laptop | leave empty (default 60 s) |
+| `LLM_REASONING_EFFORT` (optional) | leave empty | `low` for reasoning models such as `openai/gpt-oss-20b` (otherwise they return no JSON) |
 
 For the local model, install [Ollama](https://ollama.com) first, then run `ollama pull qwen2.5:3b-instruct`.
 To check the setup and time one draft, run `python -m eval.model_info`. It prints the model, the Ollama version, the parameter count and the quantisation.
@@ -108,11 +110,12 @@ The model only sees the application id, the free-text fields, the requested area
 ## Results
 
 ### Which model produced `output/`
-`output/drafts.jsonl` has 205 drafts:
-- **110 were drafted by `qwen/qwen3.8-27b` on Groq** (`drafted_by: "llm"`).
-- **95 are offline drafts** (`drafted_by: "offline"`). Partway through the run, Groq's free limit of 200,000 tokens per day ran out. After 3 failures the model was switched off and the rest were drafted offline. Each of these drafts says so in its review reasons, and the warning is in `output/pipeline_run.log`.
+`output/drafts.jsonl` has 205 drafts, and **204 were written by a hosted model on Groq** (free tier):
+- **110 by `qwen/qwen3.8-27b`** (first run). Partway through that run, Groq's free limit of 200,000 tokens per day for this model ran out. The model was switched off after 3 failures and the rest were drafted offline (warning in `output/pipeline_run.log`).
+- **94 by `openai/gpt-oss-20b`**. These replaced the offline drafts using `--redraft-offline` with `LLM_REASONING_EFFORT=low` (log: `output/pipeline_redraft.log`).
+- **1 offline draft** (APP-48812). `gpt-oss-20b` failed on it twice. The draft says so in its review reasons.
 
-`rejected.csv`, `superseded.csv` and `rule_checks.csv` do not depend on the model.
+Each draft records `drafted_by` and `model`. `rejected.csv`, `superseded.csv` and `rule_checks.csv` do not depend on the model.
 
 ### Local model (bonus)
 | | |
@@ -177,4 +180,6 @@ output/     results: pipeline files, eval reports, decisions.csv
 | All drafts are `offline` without `--offline` | Check `.env` has `LLM_BASE_URL` and `LLM_MODEL`, and that Ollama is running. The reason is in each draft's `review_reasons`. |
 | `WARNING: LLM switched off after 3 failures in a row` | The model is down, rate-limited or too slow. Raise `LLM_TIMEOUT` or try again later. |
 | Very slow drafts | The first draft loads the model. Use `--limit 5` while testing. |
+| Some drafts fell back to offline | Fix the cause (limit, timeout, model), then rerun with `--redraft-offline` to redraft only those. |
+| Reasoning model (gpt-oss) fails every draft | Set `LLM_REASONING_EFFORT=low`. |
 | Port 5000 is busy | `python -m app --port 5050` |
