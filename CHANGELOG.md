@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 ### Added
+- LLM drafter (`pipeline/drafter_llm.py`): OpenAI-compatible chat completions via env vars / .env, temperature 0, max_tokens 400, JSON mode with automatic fallback, timeout + 2 retries, stops calling after 3 failures in a row, per-application fallback to offline.
+- Prompt marks applicant text as untrusted data inside `<application_data>` tags; one synthetic negation example.
+- `python -m eval.model_info`: prints model, Ollama version, parameters, quantisation and times one draft.
+### Changed
+- Rule-check details (which can contain ages) are no longer sent to the model; only area/check/result.
+
+## [0.1] - 2026-12-07
+### Added
 - Project scaffolding: requirements, .gitignore, .env.example, NOTES.md (rules checklist and data quirks).
 - Pipeline core: `python -m pipeline` CLI, loader (validation, rejected.csv, tolerant of wrong-typed fields), dedupe (superseded.csv; name+DOB, email fallback), CSV/JSONL writers, tests.
 - Rule checks (rule_checks.csv): area_open, age (+guardian, stated-age conflict -> unclear), induction (12-month validity, Feb 29 clamp), availability (time-zone conversion, midnight wrap, >= 60 min overlap). All settings read from areas.json.
