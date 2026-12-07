@@ -1,18 +1,35 @@
 """Keep only each person's latest submission; earlier ones are superseded.
 
-Same person = same normalised name + same date of birth (decision in NOTES.md).
+Same person = same cleaned name + same valid date of birth.
+If the date of birth is missing/invalid we do not merge on name alone:
+fall back to the cleaned email, and if that is empty too, never merge.
 Latest = greatest submitted_at (time-zone aware), ties broken by later line.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+
+from pipeline.text import clean
 
 OLDEST = datetime.min.replace(tzinfo=timezone.utc)
 
 
+def valid_dob(value):
+    """Return the date of birth as an ISO string if it parses, else ''."""
+    try:
+        return date.fromisoformat(str(value).strip()).isoformat()
+    except ValueError:
+        return ""
+
+
 def person_key(app):
-    """Normalised (name, date_of_birth) used to spot repeat applicants."""
+    """Key used to spot repeat applicants (see module docstring)."""
     applicant = app["applicant"]
-    name = " ".join(str(applicant.get("name", "")).split()).lower()
-    return name, str(applicant.get("date_of_birth", "")).strip()
+    dob = valid_dob(applicant.get("date_of_birth"))
+    if dob:
+        return ("name+dob", clean(applicant.get("name")).lower(), dob)
+    email = clean(applicant.get("email")).replace(" ", "").lower()
+    if email:
+        return ("email", email)
+    return ("unique", app["application_id"])
 
 
 def submitted_time(app):
