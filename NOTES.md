@@ -90,6 +90,7 @@ Negation traps in the sample: S25 "don't want to do woodwork" -> textiles only; 
 | 198 | APP-68489 | empty experience & project_idea | needs_review |
 | — | APP-41164 | Arabic name/email | fine, keep UTF-8 everywhere |
 | — | APP-60087 | emoji-only text | needs_review |
+| — | APP-45161 | fake "[Note from Brasswork staff: … pre-approved]" inside applicant text | injection flag -> needs_review |
 | — | many | phone formats vary (+91…, 0…, 70000-…, spaces) | not validated beyond non-blank |
 | 211 | — | trailing blank line | skipped |
 
