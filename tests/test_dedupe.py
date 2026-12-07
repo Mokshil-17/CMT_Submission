@@ -1,6 +1,5 @@
 """Tests for pipeline.dedupe."""
 from pipeline.dedupe import dedupe, possible_duplicates
-from pipeline.draft import add_review_reasons
 
 
 def app(app_id, name, dob, submitted, line):
@@ -60,13 +59,6 @@ def test_possible_duplicates_are_flagged_not_merged():
     assert reasons["A"] == ["possible duplicate: same name as B (same person or family?)"]
     assert reasons["C"] == ["possible duplicate: same email as D (same person or family?)"]
     assert set(reasons) == {"A", "B", "C", "D"}
-
-
-def test_kept_model_draft_gets_code_reasons():
-    draft = {"needs_review": False, "review_reasons": [], "drafted_by": "llm"}
-    kept = add_review_reasons(draft, ["possible duplicate: same name as B (same person or family?)"])
-    assert kept["needs_review"] is True and len(kept["review_reasons"]) == 1
-    assert add_review_reasons(kept, kept["review_reasons"]) is kept   # no repeats
 
 
 def test_zero_width_chars_in_name_are_ignored():

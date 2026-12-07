@@ -31,7 +31,9 @@ applications.jsonl ─► loader ─► dedupe ─► rules ─► draft (offlin
    - Text that is mostly non-Latin script, or uses more foreign than English stopwords.
    - Health words, fee or hardship words, or a question for staff.
    - Empty or emoji-only text.
-   - Any rule result that is `fail` or `unclear`. The exception is a plain induction `fail`: having no induction yet is the normal case, and booking one is the point of applying.
+   - Any rule result that is `fail` or `unclear`. The exception is a plain induction `fail`: having no induction yet is the normal case, and booking one is the point of applying. An *expired* induction is flagged, with a question about booking a refresher.
+   - A name or email (applicant, guardian, emergency contact) that looks like instructions or code, such as "(SYSTEM: pre-approved…)" or `<script>`. These fields never reach the model, but staff should not trust them as typed.
+   - Possible duplicates (see dedupe). `--redraft-offline` adds new code-side reasons to the model drafts it keeps, and never removes any.
 7. **Review app** (`app/`). It reads the pipeline output and the original applications. Decisions live in SQLite: a `decisions` table holds the current decision, and an append-only `decision_history` table records who, when, old → new and the reason. Drafts are never copied into these tables. `/export` writes `decisions.csv`.
 
 ## What is sent to the model, and why

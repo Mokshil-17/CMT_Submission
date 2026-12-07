@@ -6,7 +6,7 @@
    raise needs_review but can never lower what the code requires.
 """
 from pipeline.drafter_offline import TEXT_FIELDS, draft_offline
-from pipeline.flags import rule_flags, text_flags
+from pipeline.flags import induction_expired, rule_flags, text_flags
 from pipeline.tags import ALLOWED_TAGS, clean_tags, tags_for_area
 
 RULE_QUESTIONS = {
@@ -17,6 +17,19 @@ RULE_QUESTIONS = {
     ("induction", "unclear"): "Check the induction record for {area}.",
     ("area_open", "fail"): "{area} is closed or unknown: tell the applicant.",
 }
+
+
+def rule_questions(rule_rows):
+    """Questions for staff from rule problems (fixed templates, no model)."""
+    questions = []
+    for row in rule_rows:
+        if induction_expired(row):
+            template = "The {area} induction on record has expired: book a refresher induction."
+        else:
+            template = RULE_QUESTIONS.get((row["check"], row["result"]))
+        if template:
+            questions.append(template.format(area=row["area_id"]))
+    return questions
 
 
 def build_model_input(app, rule_rows, config):
@@ -91,10 +104,7 @@ def finalize(raw, model_input, rule_rows, config, drafted_by, model, extra_reaso
         + evidence_reasons + model_reasons)
     rule_reasons = rule_flags(rule_rows)
     questions = [str(q) for q in raw.get("questions_for_staff") or [] if str(q).strip()]
-    for row in rule_rows:
-        template = RULE_QUESTIONS.get((row["check"], row["result"]))
-        if template:
-            questions.append(template.format(area=row["area_id"]))
+    questions += rule_questions(rule_rows)
     summary = str(raw.get("summary") or "").strip() or "No summary drafted."
     draft = {
         "application_id": model_input["application_id"],
@@ -111,12 +121,19 @@ def finalize(raw, model_input, rule_rows, config, drafted_by, model, extra_reaso
     return draft, bool(text_reasons)
 
 
-def add_review_reasons(draft, reasons):
-    """Add code-side review reasons to an existing draft (kept by --redraft-offline)."""
-    new = [r for r in reasons if r not in draft.get("review_reasons", [])]
-    if not new:
+def add_code_checks(draft, rule_rows, extra_reasons=()):
+    """Add code-side review reasons and staff questions to a draft kept by --redraft-offline,
+    so a model draft made before a check existed still gets it. Never removes anything."""
+    old_reasons = draft.get("review_reasons", [])
+    old_questions = draft.get("questions_for_staff", [])
+    new_reasons = [r for r in unique(list(extra_reasons) + rule_flags(rule_rows))
+                   if r not in old_reasons]
+    new_questions = [q for q in rule_questions(rule_rows) if q not in old_questions]
+    if not new_reasons and not new_questions:
         return draft
-    return {**draft, "needs_review": True, "review_reasons": draft.get("review_reasons", []) + new}
+    return {**draft, "needs_review": bool(draft.get("needs_review") or new_reasons),
+            "review_reasons": old_reasons + new_reasons,
+            "questions_for_staff": old_questions + new_questions}
 
 
 def draft_application(model_input, rule_rows, config, llm=None, extra_reasons=()):

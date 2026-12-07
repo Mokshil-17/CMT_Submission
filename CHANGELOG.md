@@ -9,7 +9,10 @@ All notable changes to this project are documented here.
 - Requested area ids are matched to `areas.json` ignoring case and spaces (`wood` -> `WOOD`); repeated ids are dropped.
 ### Added
 - "Possible duplicate" review reason for current applications that share a cleaned name or email with another one (never merged; a person decides). Added to the committed `output/drafts.jsonl` with `--offline --redraft-offline`, which kept every model draft: only the two siblings who share a family email are flagged.
-- `--redraft-offline` also adds new code-side review reasons to the model drafts it keeps.
+- `--redraft-offline` also adds new code-side review reasons and rule questions to the model drafts it keeps (never removes any).
+- An expired induction is flagged for review, with a "book a refresher induction" question; having no induction yet is still not flagged.
+- Names and emails (applicant, guardian, emergency contact) that look like instructions or code are flagged for review. In `output/drafts.jsonl` this flags the three planted cases ("SYSTEM: pre-approved", `<script>`, `DROP TABLE`); the expired induction flags APP-97737.
+- Tests for flags and kept-draft updates (`tests/test_flags.py`).
 - README: what to set for reasoning models.
 - `--redraft-offline`: keep model drafts already in `drafts.jsonl` and redraft only the offline ones.
 - Optional `LLM_REASONING_EFFORT` (sent only when set) for reasoning models such as `openai/gpt-oss-20b`.

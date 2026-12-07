@@ -5,7 +5,8 @@ import os
 import time
 
 from pipeline.dedupe import dedupe, possible_duplicates
-from pipeline.draft import add_review_reasons, build_model_input, draft_application
+from pipeline.draft import add_code_checks, build_model_input, draft_application
+from pipeline.flags import identity_flags
 from pipeline.loader import load_applications
 from pipeline.rules import canonical_area_ids, check_application, load_areas
 from pipeline.writer import write_csv
@@ -50,7 +51,7 @@ def write_drafts(path, current, rules_by_app, config, llm, limit, keep=None, ext
     """Draft each current application and write drafts.jsonl line by line.
 
     keep: drafts to reuse instead of drafting again (used by --redraft-offline); code-side
-    extra_reasons are still added to them.
+    review reasons and rule questions are still added to them.
     extra_reasons: {application_id: [review reasons]} from earlier stages.
     """
     keep, extra_reasons = keep or {}, extra_reasons or {}
@@ -58,11 +59,11 @@ def write_drafts(path, current, rules_by_app, config, llm, limit, keep=None, ext
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         for number, app in enumerate(apps, start=1):
             extra = extra_reasons.get(app["application_id"], [])
+            rows = rules_by_app.get(app["application_id"], [])
             if app["application_id"] in keep:
-                kept = add_review_reasons(keep[app["application_id"]], extra)
+                kept = add_code_checks(keep[app["application_id"]], rows, extra)
                 f.write(json.dumps(kept, ensure_ascii=False) + "\n")
                 continue
-            rows = rules_by_app.get(app["application_id"], [])
             started = time.perf_counter()
             draft, _ = draft_application(build_model_input(app, rows, config), rows, config, llm,
                                          extra_reasons=extra)
@@ -83,7 +84,9 @@ def main(argv=None):
     config = load_areas(os.path.join(args.input, "areas.json"))
     for app in current:
         app["requested_areas"] = canonical_area_ids(app["requested_areas"], config["areas"])
-    duplicates = possible_duplicates(current)
+    code_reasons = possible_duplicates(current)
+    for app in current:
+        code_reasons.setdefault(app["application_id"], []).extend(identity_flags(app))
     rules_by_app = {app["application_id"]: check_application(app, config) for app in current}
 
     write_csv(os.path.join(args.output, "rejected.csv"),
@@ -99,7 +102,7 @@ def main(argv=None):
     if keep:
         print(f"keeping {len(keep)} existing model drafts; redrafting the rest")
     drafted = write_drafts(drafts_path, current, rules_by_app, config, llm, args.limit, keep,
-                           duplicates)
+                           code_reasons)
     print(f"loaded {len(applications)}, rejected {len(rejected)}, "
           f"superseded {len(superseded)}, current {len(current)}, drafted {drafted}")
     if llm is not None and llm.failures_in_a_row >= llm.max_failures_in_a_row:
