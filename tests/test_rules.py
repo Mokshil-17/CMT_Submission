@@ -1,8 +1,8 @@
 """Tests for pipeline.rules."""
 from datetime import date
 
-from pipeline.rules import (add_months, check_age, check_application, check_availability,
-                            check_induction)
+from pipeline.rules import (add_months, canonical_area_ids, check_age, check_application,
+                            check_availability, check_induction)
 
 AS_OF = date(2026, 12, 1)
 WOOD = {"area_id": "WOOD", "status": "open", "min_age": 16, "guardian_below": 18,
@@ -30,6 +30,11 @@ def test_closed_and_unknown_areas_get_only_area_open_row():
     assert by_area["LASER"] == [("area_open", "fail")]
     assert by_area["ROBOTICS"] == [("area_open", "fail")]
     assert [c for c, _ in by_area["WOOD"]] == ["area_open", "age", "induction", "availability"]
+
+
+def test_area_ids_match_ignoring_case():
+    assert canonical_area_ids(["wood", " Laser ", "WOOD", "robotics"], CONFIG["areas"]) == \
+        ["WOOD", "LASER", "robotics"]
 
 
 def test_age_rules():

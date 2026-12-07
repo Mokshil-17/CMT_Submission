@@ -11,7 +11,7 @@ applications.jsonl ─► loader ─► dedupe ─► rules ─► draft (offlin
 ```
 
 1. **loader.py** reads each line as bytes, decodes it and parses the JSON. Wrong-typed optional fields are fixed instead of rejected: a string list becomes a list and `null` becomes `[]`. A line is rejected (with its line number and a reason) if it is not a JSON object, or has no `application_id`, no applicant name, no email or phone, or no requested area. A repeated `application_id` is also rejected; the first one wins. One bad line never stops the run.
-2. **dedupe.py** treats two submissions as the same person when they have the same cleaned name (zero-width characters removed, spaces collapsed, lower case) **and** the same valid date of birth. If the date of birth is missing, it falls back to the cleaned email. If that is missing too, it never merges. The latest `submitted_at` wins. Times are compared with their time-zone offset, and line order breaks ties. File order is not trusted. Sharing a family email is not enough: two siblings in the data share one.
+2. **dedupe.py** treats two submissions as the same person when they have the same cleaned name (zero-width characters removed, spaces collapsed, lower case) **and** the same valid date of birth. If the date of birth is missing, it falls back to the cleaned email. If that is missing too, it never merges. The latest `submitted_at` wins. Times are compared with their time-zone offset, and line order breaks ties. File order is not trusted. Sharing a family email is not enough: two siblings in the data share one. Current applications that still share a cleaned name or email are never merged; they get a "possible duplicate" review reason, so a person decides.
 3. **rules.py** is plain Python. All settings come from `areas.json`: `as_of`, `slot_timezone`, the areas and the induction ids. Each requested area gets these checks:
    - `area_open`: a closed or unknown area gets only this row.
    - `age`: age in whole years on `as_of`, compared with `min_age`. Anyone under `guardian_below` also needs a named guardian.
@@ -50,7 +50,7 @@ The model receives only:
 - **Every decision:** book an induction, ask for more information, or decline (a reason is required). Nothing is decided automatically.
 - Everything flagged `needs_review`, including deciding whether a rule failure really rules someone out (for example a guardian who wasn't named, or availability that is "weekday evenings").
 - Health disclosures, fee or hardship requests, and non-English applications.
-- Contradictions: a stated age that doesn't match the date of birth, and suspected duplicate people the key did not merge.
+- Contradictions: a stated age that doesn't match the date of birth, and possible duplicates (same name or email, not merged), which are flagged for review.
 - Capacity (`capacity` in `areas.json`) and actually scheduling the induction.
 
 ## What it does not handle
@@ -58,7 +58,7 @@ The model receives only:
 - **Capacity:** it does not count places per area.
 - **People:** it does not merge people whose name is spelled differently across submissions. A name change with no date of birth falls back to email only.
 - **Language:** non-English text is flagged but not translated. The keyword drafter only understands English.
-- **Areas of the dictionary not in `areas.json`:** there is no fuzzy matching of area names. `ROBOTICS` is simply unknown.
+- **Areas of the dictionary not in `areas.json`:** area ids are matched ignoring case and spaces (`wood` is `WOOD`), but there is no fuzzy matching of names. `ROBOTICS` is simply unknown.
 - **Availability:** free-text notes ("weekday evenings") are shown to staff but not parsed. Opening hours that change through the year are not modelled; one reference week is used.
 - **Heuristics:** the keyword flags are simple and will miss some cases or flag some wrongly. The offline keywords and flags were written after reading `labelled_sample.jsonl`, so the offline scores in the eval are optimistic and not a fair test.
 - **Small local model (3B):** it adds tags that are not there and sometimes follows injected instructions. Code catches those cases for review, but tag quality is lower than with a larger hosted model.

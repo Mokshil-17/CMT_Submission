@@ -111,15 +111,27 @@ def finalize(raw, model_input, rule_rows, config, drafted_by, model, extra_reaso
     return draft, bool(text_reasons)
 
 
-def draft_application(model_input, rule_rows, config, llm=None):
+def add_review_reasons(draft, reasons):
+    """Add code-side review reasons to an existing draft (kept by --redraft-offline)."""
+    new = [r for r in reasons if r not in draft.get("review_reasons", [])]
+    if not new:
+        return draft
+    return {**draft, "needs_review": True, "review_reasons": draft.get("review_reasons", []) + new}
+
+
+def draft_application(model_input, rule_rows, config, llm=None, extra_reasons=()):
     """Draft one application. llm: None (offline) or an object with .draft(model_input) -> raw
-    and .model. If the LLM fails, fall back to offline for this application."""
+    and .model. If the LLM fails, fall back to offline for this application.
+    extra_reasons: code-side review reasons from earlier stages (e.g. possible duplicates)."""
+    extra_reasons = list(extra_reasons)
     if llm is None:
-        return finalize(draft_offline(model_input), model_input, rule_rows, config, "offline", "")
+        return finalize(draft_offline(model_input), model_input, rule_rows, config, "offline", "",
+                        extra_reasons=extra_reasons)
     try:
         raw = llm.draft(model_input)
-        return finalize(raw, model_input, rule_rows, config, "llm", llm.model)
+        return finalize(raw, model_input, rule_rows, config, "llm", llm.model,
+                        extra_reasons=extra_reasons)
     except Exception as err:  # any LLM/JSON problem: never crash, fall back
         reason = f"LLM draft failed ({type(err).__name__}); offline draft used instead"
         return finalize(draft_offline(model_input), model_input, rule_rows, config,
-                        "offline", "", extra_reasons=[reason])
+                        "offline", "", extra_reasons=[reason] + extra_reasons)

@@ -51,6 +51,23 @@ def test_repeated_application_id_is_rejected(tmp_path):
     assert "first seen on line 1" in rejected[0]["reason"]
 
 
+def test_byte_order_mark_does_not_reject_first_line(tmp_path):
+    path = tmp_path / "applications.jsonl"
+    path.write_bytes(b"\xef\xbb\xbf" + good("APP-1").encode() + b"\n" + good("APP-2").encode() + b"\n")
+    apps, rejected = load_applications(path)
+    assert rejected == []
+    assert [a["application_id"] for a in apps] == ["APP-1", "APP-2"]
+
+
+def test_phone_typed_as_number_counts_as_contact(tmp_path):
+    lines = [good("APP-1", applicant={"name": "A", "email": None, "phone": 7000123456}),
+             good("APP-2", applicant={"name": "B", "email": None, "phone": True})]
+    apps, rejected = load(tmp_path, lines)
+    assert [a["application_id"] for a in apps] == ["APP-1"]
+    assert apps[0]["applicant"]["phone"] == "7000123456"
+    assert "contact" in rejected[0]["reason"]
+
+
 def test_wrong_typed_fields_are_tolerated(tmp_path):
     line = good("APP-1", requested_areas="WOOD, ELEC", inductions=None,
                 availability="weekends", experience=None)

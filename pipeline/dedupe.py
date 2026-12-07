@@ -60,3 +60,28 @@ def dedupe(applications):
                                "replaced_by": latest["application_id"]})
     current = [a for a in applications if a["application_id"] in latest_ids]
     return current, superseded
+
+
+def possible_duplicates(current):
+    """{application_id: [review reasons]} for current applications that share a cleaned
+    name or email with another current one.
+
+    The person key did not merge them (different or missing date of birth, or a family
+    sharing one email), so we never merge here: a person decides if it is the same applicant.
+    """
+    groups = {}
+    for app in current:
+        applicant = app["applicant"]
+        name = clean(applicant.get("name")).lower()
+        email = clean(applicant.get("email")).replace(" ", "").lower()
+        if name:
+            groups.setdefault(("name", name), []).append(app["application_id"])
+        if email:
+            groups.setdefault(("email", email), []).append(app["application_id"])
+    reasons = {}
+    for (field, _), ids in groups.items():
+        for app_id in ids if len(ids) > 1 else []:
+            others = ", ".join(i for i in ids if i != app_id)
+            reasons.setdefault(app_id, []).append(
+                f"possible duplicate: same {field} as {others} (same person or family?)")
+    return reasons

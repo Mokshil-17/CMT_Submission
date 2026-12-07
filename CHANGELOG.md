@@ -3,7 +3,14 @@
 All notable changes to this project are documented here.
 
 ## [1.0] - 2026-12-07 (final; v1.0 tag moved here)
+### Fixed
+- Rule checks no longer pass by default: a `min_age`/`guardian_below` in `areas.json` that is not a whole number makes the age check `unclear`, and a window or open slot that starts and ends at the same time is no longer read as 24 hours (it is unreadable, so the check is `unclear` unless another window passes).
+- Loader: a UTF-8 byte-order mark at the start of the file no longer rejects line 1; a phone number typed as a number counts as a contact.
+- Requested area ids are matched to `areas.json` ignoring case and spaces (`wood` -> `WOOD`); repeated ids are dropped.
 ### Added
+- "Possible duplicate" review reason for current applications that share a cleaned name or email with another one (never merged; a person decides). Added to the committed `output/drafts.jsonl` with `--offline --redraft-offline`, which kept every model draft: only the two siblings who share a family email are flagged.
+- `--redraft-offline` also adds new code-side review reasons to the model drafts it keeps.
+- README: what to set for reasoning models.
 - `--redraft-offline`: keep model drafts already in `drafts.jsonl` and redraft only the offline ones.
 - Optional `LLM_REASONING_EFFORT` (sent only when set) for reasoning models such as `openai/gpt-oss-20b`.
 ### Changed

@@ -30,6 +30,18 @@ def load_areas(path):
     return {"as_of": as_of, "slot_timezone": raw.get("slot_timezone") or "UTC", "areas": areas}
 
 
+def canonical_area_ids(area_ids, areas):
+    """Match requested area ids to areas.json ignoring case and spaces ("wood" -> "WOOD").
+    Unknown ids are kept as typed (they fail area_open); repeats are dropped."""
+    by_key = {area_id.strip().casefold(): area_id for area_id in areas}
+    out = []
+    for area_id in area_ids:
+        canonical = by_key.get(area_id.strip().casefold(), area_id)
+        if canonical not in out:
+            out.append(canonical)
+    return out
+
+
 def parse_date(value):
     """Parse YYYY-MM-DD; return None if missing or invalid."""
     try:

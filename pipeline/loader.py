@@ -38,6 +38,12 @@ def normalize(record):
     record["availability"]["windows"] = [w for w in as_list(record["availability"].get("windows"))
                                          if isinstance(w, dict)]
     record["guardian"] = record.get("guardian") if isinstance(record.get("guardian"), dict) else None
+    applicant = record.get("applicant")
+    if isinstance(applicant, dict):
+        phone = applicant.get("phone")
+        if isinstance(phone, int) and not isinstance(phone, bool):
+            applicant["phone"] = str(phone)       # typed in as a number: still a way to call
+
     for field in ("experience", "project_idea"):
         if not isinstance(record.get(field), str):
             record[field] = ""
@@ -85,7 +91,7 @@ def load_applications(path):
         if not raw.strip():
             continue
         try:
-            text = raw.decode("utf-8")
+            text = raw.decode("utf-8-sig")          # -sig: a byte-order mark (Windows files) is dropped
         except UnicodeDecodeError:
             rejected.append(_reject(line_number, "", "line is not valid UTF-8"))
             continue

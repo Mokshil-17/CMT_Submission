@@ -100,6 +100,8 @@ copy .env.example .env               # macOS/Linux: cp .env.example .env
 | `LLM_TIMEOUT` (optional) | e.g. `180` on a slow laptop | leave empty (default 60 s) |
 | `LLM_REASONING_EFFORT` (optional) | leave empty | `low` for reasoning models such as `openai/gpt-oss-20b` (otherwise they return no JSON) |
 
+**Using a reasoning model** (for example `openai/gpt-oss-20b`, DeepSeek-R1, or Qwen3 with thinking on)? Set `LLM_REASONING_EFFORT=low`. Otherwise the model can spend its whole token budget thinking and return no JSON. Every draft then falls back to offline, and the run prints `WARNING: LLM switched off after 3 failures in a row`.
+
 For the local model, install [Ollama](https://ollama.com) first, then run `ollama pull qwen2.5:3b-instruct`.
 To check the setup and time one draft, run `python -m eval.model_info`. It prints the model, the Ollama version, the parameter count and the quantisation.
 
