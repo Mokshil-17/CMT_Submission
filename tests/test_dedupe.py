@@ -29,3 +29,26 @@ def test_siblings_sharing_email_are_not_merged():
     b = app("B", "Kid Two", "2013-09-29", "2026-11-02T10:00:00+05:30", 2)
     current, superseded = dedupe([a, b])
     assert len(current) == 2 and superseded == []
+
+
+def test_missing_dob_does_not_merge_on_name_alone():
+    a = app("A", "Same Name", "", "2026-11-01T10:00:00+05:30", 1)
+    b = app("B", "Same Name", "not-a-date", "2026-11-02T10:00:00+05:30", 2)
+    current, superseded = dedupe([a, b])
+    assert len(current) == 2 and superseded == []
+
+
+def test_missing_dob_falls_back_to_clean_email():
+    a = app("A", "N", "", "2026-11-01T10:00:00+05:30", 1)
+    b = app("B", "N", "", "2026-11-02T10:00:00+05:30", 2)
+    a["applicant"]["email"] = "Zoya\u200b@Example.com"
+    b["applicant"]["email"] = "zoya@example.com"
+    _, superseded = dedupe([a, b])
+    assert superseded == [{"application_id": "A", "replaced_by": "B"}]
+
+
+def test_zero_width_chars_in_name_are_ignored():
+    a = app("A", "Zo\u200bya", "1995-03-07", "2026-11-01T10:00:00+05:30", 1)
+    b = app("B", "Zoya", "1995-03-07", "2026-11-02T10:00:00+05:30", 2)
+    _, superseded = dedupe([a, b])
+    assert len(superseded) == 1

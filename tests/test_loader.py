@@ -49,3 +49,13 @@ def test_repeated_application_id_is_rejected(tmp_path):
     assert len(apps) == 1
     assert rejected[0]["line_number"] == 2
     assert "first seen on line 1" in rejected[0]["reason"]
+
+
+def test_wrong_typed_fields_are_tolerated(tmp_path):
+    line = good("APP-1", requested_areas="WOOD, ELEC", inductions=None,
+                availability="weekends", experience=None)
+    apps, rejected = load(tmp_path, [line])
+    assert rejected == []
+    assert apps[0]["requested_areas"] == ["WOOD", "ELEC"]
+    assert apps[0]["inductions"] == [] and apps[0]["experience"] == ""
+    assert apps[0]["availability"] == {"windows": []}
