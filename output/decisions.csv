@@ -1,1 +1,3 @@
 application_id,decision,reason,reviewer,decided_at
+APP-45073,more_info,Insufficient Information,xyz,2026-12-07T16:04:44+00:00
+APP-60087,book_induction,-----,abc,2026-12-07T16:05:10+00:00
