@@ -9,7 +9,9 @@ All notable changes to this project are documented here.
 - `python -m eval.model_info`: prints model, Ollama version, parameters, quantisation and times one draft.
 - `python -m eval.run_eval [--offline] [--runs N]`: tag precision/recall/F1 (per tag and micro), text-based needs_review agreement, mismatched cases, run-to-run stability, mean/p50/p95 seconds per draft -> output/eval.md.
 - Review app (`python -m app`): list with filters (status, area, tag, needs_review, text search), detail page with application, colour-coded rule checks, draft labelled "AI DRAFT – not a decision", decision form (book induction / more info / decline with required reason, reviewer name), append-only history in SQLite, `/export` -> decisions.csv.
+- DESIGN.md and full README (setup, pipeline, app, eval, tests, local model, local-vs-hosted comparison, troubleshooting).
 ### Changed
+- LLM client waits for `Retry-After` on HTTP 429; `.gitignore` covers all `.env.*` except `.env.example`.
 - LLM prompt: tag definitions, "as few tags as possible", evidence first; allowed tags only in the system prompt.
 - Rule-check details (which can contain ages) are no longer sent to the model; only area/check/result.
 
