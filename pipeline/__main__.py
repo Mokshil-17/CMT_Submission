@@ -4,6 +4,7 @@ import os
 
 from pipeline.dedupe import dedupe
 from pipeline.loader import load_applications
+from pipeline.rules import check_application, load_areas
 from pipeline.writer import write_csv
 
 
@@ -22,11 +23,15 @@ def main(argv=None):
     os.makedirs(args.output, exist_ok=True)
     applications, rejected = load_applications(os.path.join(args.input, "applications.jsonl"))
     current, superseded = dedupe(applications)
+    config = load_areas(os.path.join(args.input, "areas.json"))
+    rule_rows = [row for app in current for row in check_application(app, config)]
 
     write_csv(os.path.join(args.output, "rejected.csv"),
               ["line_number", "application_id", "reason"], rejected)
     write_csv(os.path.join(args.output, "superseded.csv"),
               ["application_id", "replaced_by"], superseded)
+    write_csv(os.path.join(args.output, "rule_checks.csv"),
+              ["application_id", "area_id", "check", "result", "detail"], rule_rows)
     print(f"loaded {len(applications)}, rejected {len(rejected)}, "
           f"superseded {len(superseded)}, current {len(current)}")
 
