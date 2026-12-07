@@ -1,4 +1,4 @@
-"""CLI: python -m pipeline --input DIR --output DIR [--offline] [--limit N]"""
+"""CLI: python -m pipeline --input DIR --output DIR [--offline] [--limit N] [--redraft-offline]"""
 import argparse
 import json
 import os
@@ -18,6 +18,8 @@ def parse_args(argv=None):
     parser.add_argument("--output", required=True, help="folder to write results to")
     parser.add_argument("--offline", action="store_true", help="no network calls; rule-based drafts")
     parser.add_argument("--limit", type=int, default=None, help="dev: draft only the first N")
+    parser.add_argument("--redraft-offline", action="store_true",
+                        help="keep model drafts already in OUTPUT/drafts.jsonl; redraft only offline ones")
     return parser.parse_args(argv)
 
 
@@ -35,11 +37,27 @@ def make_llm(offline):
     return llm
 
 
-def write_drafts(path, current, rules_by_app, config, llm, limit):
-    """Draft each current application and write drafts.jsonl line by line."""
+def read_model_drafts(path):
+    """{application_id: draft} for drafts in an existing drafts.jsonl that a model made."""
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        drafts = [json.loads(line) for line in f if line.strip()]
+    return {d["application_id"]: d for d in drafts if d.get("drafted_by") == "llm"}
+
+
+def write_drafts(path, current, rules_by_app, config, llm, limit, keep=None):
+    """Draft each current application and write drafts.jsonl line by line.
+
+    keep: drafts to copy unchanged instead of drafting again (used by --redraft-offline).
+    """
+    keep = keep or {}
     apps = current[:limit] if limit else current
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         for number, app in enumerate(apps, start=1):
+            if app["application_id"] in keep:
+                f.write(json.dumps(keep[app["application_id"]], ensure_ascii=False) + "\n")
+                continue
             rows = rules_by_app.get(app["application_id"], [])
             started = time.perf_counter()
             draft, _ = draft_application(build_model_input(app, rows, config), rows, config, llm)
@@ -68,8 +86,11 @@ def main(argv=None):
               ["application_id", "area_id", "check", "result", "detail"],
               [row for rows in rules_by_app.values() for row in rows])
     llm = make_llm(args.offline)
-    drafted = write_drafts(os.path.join(args.output, "drafts.jsonl"), current, rules_by_app,
-                           config, llm, args.limit)
+    drafts_path = os.path.join(args.output, "drafts.jsonl")
+    keep = read_model_drafts(drafts_path) if args.redraft_offline else {}
+    if keep:
+        print(f"keeping {len(keep)} existing model drafts; redrafting the rest")
+    drafted = write_drafts(drafts_path, current, rules_by_app, config, llm, args.limit, keep)
     print(f"loaded {len(applications)}, rejected {len(rejected)}, "
           f"superseded {len(superseded)}, current {len(current)}, drafted {drafted}")
     if llm is not None and llm.failures_in_a_row >= llm.max_failures_in_a_row:
