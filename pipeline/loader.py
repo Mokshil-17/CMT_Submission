@@ -13,6 +13,37 @@ def is_blank(value):
     return not isinstance(value, str) or not value.strip()
 
 
+def as_list(value):
+    """Coerce a field that should be a list: None -> [], "A, B" -> ["A", "B"]."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [part.strip() for part in value.split(",") if part.strip()]
+    if isinstance(value, list):
+        return value
+    return [value]
+
+
+def as_dict(value):
+    """Coerce a field that should be an object: anything else -> {}."""
+    return value if isinstance(value, dict) else {}
+
+
+def normalize(record):
+    """Fix wrong-typed optional fields in place so later stages can trust types."""
+    record["requested_areas"] = [str(a).strip() for a in as_list(record.get("requested_areas"))
+                                 if str(a).strip()]
+    record["inductions"] = [i for i in as_list(record.get("inductions")) if isinstance(i, dict)]
+    record["availability"] = as_dict(record.get("availability"))
+    record["availability"]["windows"] = [w for w in as_list(record["availability"].get("windows"))
+                                         if isinstance(w, dict)]
+    record["guardian"] = record.get("guardian") if isinstance(record.get("guardian"), dict) else None
+    for field in ("experience", "project_idea"):
+        if not isinstance(record.get(field), str):
+            record[field] = ""
+    return record
+
+
 def validate(record):
     """Return a rejection reason for one parsed record, or None if it is usable."""
     if not isinstance(record, dict):
@@ -63,10 +94,12 @@ def load_applications(path):
         except json.JSONDecodeError as err:
             rejected.append(_reject(line_number, guess_id(text), f"invalid JSON: {err.msg}"))
             continue
+        if isinstance(record, dict):
+            normalize(record)
         reason = validate(record)
         app_id = record.get("application_id", "") if isinstance(record, dict) else ""
         if reason is None and app_id in seen_ids:
-            reason = f"duplicate application_id (first seen on line {seen_ids[app_id]})"
+            reason = f"duplicate application_id (first seen on line {seen_ids[app_id]}; first wins)"
         if reason:
             rejected.append(_reject(line_number, app_id if isinstance(app_id, str) else "", reason))
             continue
