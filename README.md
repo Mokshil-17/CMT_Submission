@@ -2,7 +2,7 @@
 
 **The model drafts. A person decides.** This is a command-line pipeline that checks makerspace applications against the rules in `areas.json` and drafts a note for each one, plus a small web app where staff read the drafts and record their own decisions.
 
-> **Which model produced `output/`:** the committed `output/drafts.jsonl` was drafted by the **hosted model `qwen/qwen3.8-27b` on Groq** (free tier), not by the local model. Each draft records `drafted_by` and `model`; any application whose LLM call failed has `drafted_by: "offline"` and a review reason. The local model (`qwen2.5:3b-instruct`) is measured in `output/eval.md`; see [Local model](#local-model) for why it did not draft `output/`.
+> **Which model produced `output/`:** `output/drafts.jsonl` has 205 drafts. **110 were drafted by the hosted model `qwen/qwen3.8-27b` on Groq** (free tier; `drafted_by: "llm"`). **95 are offline keyword drafts** (`drafted_by: "offline"`, `model: ""`). Partway through the run, Groq's free-tier limit of **200,000 tokens per day** for that model ran out (HTTP 429 "tokens per day (TPD)"). After 3 failures in a row the safeguard switched the LLM off, printed a WARNING (kept in `output/pipeline_run.log`), and finished the rest offline. Each of those 95 drafts has a review reason saying the LLM draft failed. Everything in `rejected.csv`, `superseded.csv` and `rule_checks.csv` is computed by code and does not depend on the model. The local model (`qwen2.5:3b-instruct`) did not draft `output/` (see [Local model](#local-model)); it is measured in `output/eval.md`.
 
 See [DESIGN.md](DESIGN.md) for how it works, [CHANGELOG.md](CHANGELOG.md) for versions and [AI_LOG.md](AI_LOG.md) for how AI was used.
 
