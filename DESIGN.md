@@ -16,9 +16,9 @@ applications.jsonl ─► loader ─► dedupe ─► rules ─► draft (offlin
    - `area_open`: a closed or unknown area gets only this row.
    - `age`: age in whole years on `as_of`, compared with `min_age`. Anyone under `guardian_below` also needs a named guardian.
    - `induction`: valid if `as_of < completed_on + 12 months`. A Feb 29 completion counts as Feb 28 the next year, so an induction done on 2025-12-01 has expired on 2026-12-01.
-   - `availability`: each window is converted from the applicant's time zone into the slot time zone. The week of `as_of` is used, so daylight-saving time is handled correctly. A window ending at or before its start runs past midnight. The check passes if any window overlaps an open slot by 60 minutes or more.
+   - `availability`: each window is converted from the applicant's time zone into the slot time zone. The week of `as_of` is used, so daylight-saving time is handled correctly. A window ending before its start runs past midnight; one that starts and ends at the same time is not read (it could mean no time or a whole day). The check passes if any window overlaps an open slot by 60 minutes or more.
 
-   A check is `unclear` whenever the data is missing or contradictory, instead of guessing. Examples: no time zone, no windows, an invalid or future date, or a `stated_age` that matches neither the date-of-birth age on `as_of` nor at submission.
+   A check is `unclear` whenever the data is missing or contradictory, instead of guessing. Examples: no time zone, no windows, an invalid or future date, an `areas.json` age setting that is not a whole number, or a `stated_age` that matches neither the date-of-birth age on `as_of` nor at submission.
 4. **draft.py** builds the model input, calls a drafter, then **finalize()** checks the result in code:
    - It drops tags that are not on the allowed list.
    - It keeps evidence only if the quote is an exact substring of the named field. Otherwise the evidence is dropped and a review reason is added.

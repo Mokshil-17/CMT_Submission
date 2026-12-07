@@ -72,6 +72,29 @@ def test_availability_converts_time_zones():
     assert result("Asia/Singapore", "Tue", "21:00", "00:00") == "pass" # 18:30-21:30 IST
 
 
+def test_bad_age_settings_are_unclear_not_pass():
+    adult = app()
+    assert check_age(adult, {**WOOD, "min_age": "sixteen"}, AS_OF)[0] == "unclear"
+    assert check_age(adult, {**WOOD, "guardian_below": [18]}, AS_OF)[0] == "unclear"
+    assert check_age(adult, {**WOOD, "min_age": True}, AS_OF)[0] == "unclear"
+    child = app(applicant={"name": "Kid", "date_of_birth": "2012-01-01"})   # 14
+    assert check_age(child, {**WOOD, "min_age": "16"}, AS_OF)[0] == "fail"  # digits are read
+    assert check_age(child, {**WOOD, "min_age": 16.0}, AS_OF)[0] == "fail"
+    no_rule = {k: v for k, v in WOOD.items() if k not in ("min_age", "guardian_below")}
+    assert check_age(child, no_rule, AS_OF)[0] == "pass"                     # missing: no rule
+
+
+def test_window_with_same_start_and_end_is_unclear_not_pass():
+    def result(windows, area=WOOD):
+        a = app(availability={"timezone": "Asia/Kolkata", "windows": windows})
+        return check_availability(a, area, AS_OF, "Asia/Kolkata")[0]
+    same = {"day": "Tue", "from": "18:00", "to": "18:00"}
+    assert result([same]) == "unclear"
+    assert result([same, {"day": "Tue", "from": "18:00", "to": "19:00"}]) == "pass"
+    assert result([{"day": "Tue", "from": "18:00", "to": "19:00"}],
+                  {**WOOD, "open_slots": [["Tue", "18:00", "18:00"]]}) == "unclear"
+
+
 def test_availability_unclear_when_data_missing():
     no_tz = app(availability={"timezone": None, "windows": [{"day": "Tue", "from": "18:00",
                                                              "to": "21:00"}]})

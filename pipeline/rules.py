@@ -82,8 +82,31 @@ def stated_age_conflicts(app, dob, age):
     return stated not in allowed
 
 
+def area_whole_number(area, key):
+    """Read a whole-number setting of an area. Returns (value, error).
+
+    Missing or null: (None, None), the rule does not apply.
+    A whole number, or text of digits such as "16": (int, None).
+    Anything else: (None, message), so the check is unclear instead of silently passing.
+    """
+    value = area.get(key)
+    if value is None:
+        return None, None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value, None
+    if isinstance(value, float) and value.is_integer():
+        return int(value), None
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip()), None
+    return None, f"areas.json {key} is not a whole number: {value!r}"
+
+
 def check_age(app, area, as_of):
     """Age (from date_of_birth on as_of) against min_age and guardian_below."""
+    min_age, min_age_error = area_whole_number(area, "min_age")
+    guardian_below, guardian_error = area_whole_number(area, "guardian_below")
+    if min_age_error or guardian_error:
+        return UNCLEAR, min_age_error or guardian_error
     dob = parse_date(app["applicant"].get("date_of_birth"))
     if dob is None or dob > as_of:
         return UNCLEAR, "date of birth missing or invalid"
@@ -91,11 +114,9 @@ def check_age(app, area, as_of):
     if stated_age_conflicts(app, dob, age):
         return UNCLEAR, (f"stated age {app['applicant'].get('stated_age')} does not match "
                          f"date of birth (age {age})")
-    min_age = area.get("min_age")
-    if isinstance(min_age, int) and age < min_age:
+    if min_age is not None and age < min_age:
         return FAIL, f"age {age} is below minimum {min_age}"
-    guardian_below = area.get("guardian_below")
-    if isinstance(guardian_below, int) and age < guardian_below:
+    if guardian_below is not None and age < guardian_below:
         if not has_named_guardian(app):
             return FAIL, f"age {age} needs a named guardian (under {guardian_below})"
         return PASS, f"age {age}, guardian named"
@@ -152,12 +173,15 @@ def parse_minutes(text):
 def to_week_minutes(day, start, end, tz, week_start, slot_tz):
     """Convert one weekly slot in tz to (start, end) minutes from week_start in slot_tz.
 
-    end <= start means the slot runs past midnight into the next day.
+    end < start means the slot runs past midnight into the next day.
+    end == start raises ValueError: it could mean no time or a whole day, so we do not guess.
     """
     if day not in DAYS:
         raise ValueError(f"bad day {day!r}")
     start_min, end_min = parse_minutes(start), parse_minutes(end)
-    if end_min <= start_min:
+    if end_min == start_min:
+        raise ValueError(f"slot starts and ends at {start}")
+    if end_min < start_min:
         end_min += 24 * 60
     midnight = datetime.combine(week_start + timedelta(days=DAYS.index(day)),
                                 datetime.min.time(), tzinfo=tz)
