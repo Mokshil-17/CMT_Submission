@@ -2,6 +2,8 @@
 
 Settings come from env vars LLM_BASE_URL, LLM_MODEL, LLM_API_KEY (a .env file is read too).
 Optional: LLM_TIMEOUT, seconds per request (default 60); raise it for slow CPU-only machines.
+Optional: LLM_REASONING_EFFORT (e.g. "low") for reasoning models such as gpt-oss, which
+otherwise spend the token budget thinking and return no JSON. Sent only when set.
 The model only drafts; pipeline/draft.py checks everything it returns.
 This module is imported only when the pipeline runs without --offline.
 """
@@ -79,11 +81,13 @@ def retry_after_seconds(response, default):
 class LLMDrafter:
     """Calls the chat completions API with timeout and retries."""
 
-    def __init__(self, base_url, model, api_key, timeout=60, retries=2, max_tokens=400):
+    def __init__(self, base_url, model, api_key, timeout=60, retries=2, max_tokens=400,
+                 reasoning_effort=""):
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         self.timeout, self.retries, self.max_tokens = timeout, retries, max_tokens
+        self.reasoning_effort = reasoning_effort
         self.json_mode = True          # switched off if the server rejects response_format
         self.failures_in_a_row = 0     # stop calling a dead or overloaded server after 3
         self.max_failures_in_a_row = 3
@@ -100,7 +104,8 @@ class LLMDrafter:
             timeout = float(os.environ.get("LLM_TIMEOUT") or 60)
         except ValueError:
             raise ValueError("LLM_TIMEOUT must be a number of seconds") from None
-        return cls(base_url, model, os.environ.get("LLM_API_KEY", "") or "none", timeout=timeout)
+        return cls(base_url, model, os.environ.get("LLM_API_KEY", "") or "none", timeout=timeout,
+                   reasoning_effort=os.environ.get("LLM_REASONING_EFFORT", "").strip())
 
     def build_messages(self, model_input):
         """System prompt + the application wrapped in delimiters.
@@ -147,6 +152,8 @@ class LLMDrafter:
                 "temperature": 0, "max_tokens": self.max_tokens}
         if self.json_mode:
             body["response_format"] = {"type": "json_object"}
+        if self.reasoning_effort:
+            body["reasoning_effort"] = self.reasoning_effort
         try:
             raw = parse_json_reply(self.post(body))
         except Exception as err:
