@@ -1,6 +1,7 @@
 """LLM drafter: OpenAI-compatible POST {LLM_BASE_URL}/chat/completions.
 
 Settings come from env vars LLM_BASE_URL, LLM_MODEL, LLM_API_KEY (a .env file is read too).
+Optional: LLM_TIMEOUT, seconds per request (default 60); raise it for slow CPU-only machines.
 The model only drafts; pipeline/draft.py checks everything it returns.
 This module is imported only when the pipeline runs without --offline.
 """
@@ -84,16 +85,22 @@ class LLMDrafter:
         self.headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         self.timeout, self.retries, self.max_tokens = timeout, retries, max_tokens
         self.json_mode = True          # switched off if the server rejects response_format
-        self.failures_in_a_row = 0     # stop calling a dead server after 3 failures
+        self.failures_in_a_row = 0     # stop calling a dead or overloaded server after 3
+        self.max_failures_in_a_row = 3
 
     @classmethod
     def from_env(cls):
-        """Build from LLM_BASE_URL, LLM_MODEL, LLM_API_KEY. Raises ValueError if missing."""
+        """Build from LLM_BASE_URL, LLM_MODEL, LLM_API_KEY (+ optional LLM_TIMEOUT).
+        Raises ValueError if a required value is missing or LLM_TIMEOUT is not a number."""
         load_dotenv()
         base_url, model = os.environ.get("LLM_BASE_URL", ""), os.environ.get("LLM_MODEL", "")
         if not base_url or not model:
             raise ValueError("LLM_BASE_URL and LLM_MODEL must be set (or use --offline)")
-        return cls(base_url, model, os.environ.get("LLM_API_KEY", "") or "none")
+        try:
+            timeout = float(os.environ.get("LLM_TIMEOUT") or 60)
+        except ValueError:
+            raise ValueError("LLM_TIMEOUT must be a number of seconds") from None
+        return cls(base_url, model, os.environ.get("LLM_API_KEY", "") or "none", timeout=timeout)
 
     def build_messages(self, model_input):
         """System prompt + the application wrapped in delimiters.
@@ -134,16 +141,21 @@ class LLMDrafter:
 
     def draft(self, model_input):
         """Return the raw draft dict from the model. Raises on any failure."""
-        if self.failures_in_a_row >= 3:
-            raise RuntimeError("LLM skipped after 3 failures in a row")
+        if self.failures_in_a_row >= self.max_failures_in_a_row:
+            raise RuntimeError("LLM switched off after repeated failures")
         body = {"model": self.model, "messages": self.build_messages(model_input),
                 "temperature": 0, "max_tokens": self.max_tokens}
         if self.json_mode:
             body["response_format"] = {"type": "json_object"}
         try:
             raw = parse_json_reply(self.post(body))
-        except Exception:
+        except Exception as err:
             self.failures_in_a_row += 1
+            if self.failures_in_a_row == self.max_failures_in_a_row:
+                print(f"WARNING: LLM switched off after {self.max_failures_in_a_row} failures in a row "
+                      f"(last error: {type(err).__name__}). Remaining applications get OFFLINE "
+                      f"drafts. If the model is just slow, raise LLM_TIMEOUT (now {self.timeout:.0f} s).",
+                      flush=True)
             raise
         self.failures_in_a_row = 0
         return raw
