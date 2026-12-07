@@ -1,171 +1,180 @@
 # Brasswork application review
 
-**The model drafts. A person decides.** This is a command-line pipeline that checks makerspace applications against the rules in `areas.json` and drafts a note for each one, plus a small web app where staff read the drafts and record their own decisions.
+**The model drafts. A person decides.**
 
-> **Which model produced `output/`:** `output/drafts.jsonl` has 205 drafts. **110 were drafted by the hosted model `qwen/qwen3.8-27b` on Groq** (free tier; `drafted_by: "llm"`). **95 are offline keyword drafts** (`drafted_by: "offline"`, `model: ""`). Partway through the run, Groq's free-tier limit of **200,000 tokens per day** for that model ran out (HTTP 429 "tokens per day (TPD)"). After 3 failures in a row the safeguard switched the LLM off, printed a WARNING (kept in `output/pipeline_run.log`), and finished the rest offline. Each of those 95 drafts has a review reason saying the LLM draft failed. Everything in `rejected.csv`, `superseded.csv` and `rule_checks.csv` is computed by code and does not depend on the model. The local model (`qwen2.5:3b-instruct`) did not draft `output/` (see [Local model](#local-model)); it is measured in `output/eval.md`.
+This repository has two parts:
+1. **A pipeline** (`python -m pipeline`). It checks makerspace applications against the rules in `areas.json` and drafts a short note for each one.
+2. **A review app** (`python -m app`). Staff read the drafts in it and record their own decisions.
 
-See [DESIGN.md](DESIGN.md) for how it works, [CHANGELOG.md](CHANGELOG.md) for versions and [AI_LOG.md](AI_LOG.md) for how AI was used.
+More: [DESIGN.md](DESIGN.md) (how it works) · [CHANGELOG.md](CHANGELOG.md) · [AI_LOG.md](AI_LOG.md) · Screen recording: _link to be added_
 
-## Prerequisites
-- Python 3.11 or newer (developed on 3.14, Windows 11).
-- Git.
-- Optional, for LLM drafting: [Ollama](https://ollama.com) or any OpenAI-compatible endpoint.
+---
 
-## Setup
+## Quick start (5 minutes, no model needed)
+
+You need **Python 3.11+** and **Git**.
+
 ```bash
 git clone https://github.com/Mokshil-17/CMT_Submission.git
 cd CMT_Submission
 python -m venv venv
-# Windows:      venv\Scripts\activate
-# macOS/Linux:  source venv/bin/activate
+venv\Scripts\activate                 # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env          # Windows: copy .env.example .env   (only needed for LLM mode)
-```
-`requirements.txt` pins `requests`, `flask`, `pytest` and `tzdata`. `tzdata` supplies time-zone data, which Windows does not ship.
 
-## Run the pipeline
+python -m app                                                 # 1. review the committed results: http://127.0.0.1:5000
+python -m pipeline --input data --output my_output --offline  # 2. run the pipeline yourself (Ctrl+C the app first, or use a new terminal)
+python -m app --output my_output                              # 3. review your own run
+```
+
+`output/` already holds the results of a run with a language model. Writing a new run to `output/` replaces them, so use another folder such as `my_output`.
+
+Activate the venv again (`venv\Scripts\activate`) in every new terminal. Run all commands from the repository folder.
+
+---
+
+## 1. The pipeline
+
 ```bash
-# Offline: no network, no key. Keyword drafter.
-python -m pipeline --input data --output output --offline
-
-# With a model: reads LLM_BASE_URL, LLM_MODEL, LLM_API_KEY from the environment or .env
-python -m pipeline --input data --output output
-
-# Dev: draft only the first N applications
-python -m pipeline --input data --output output --limit 5
+python -m pipeline --input data --output my_output --offline   # no network, no key
+python -m pipeline --input data --output my_output             # with a language model (see section 4)
+python -m pipeline --input data --output my_output --limit 5   # only draft the first 5 (for testing)
 ```
+
 It writes these files to the output folder (created if missing):
 
 | File | Contents |
 |---|---|
-| `rejected.csv` | `line_number, application_id, reason` (lines counted from 1) |
-| `superseded.csv` | `application_id, replaced_by` |
-| `rule_checks.csv` | `application_id, area_id, check, result, detail` |
-| `drafts.jsonl` | one draft per current application (written line by line) |
+| `rejected.csv` | lines that could not be used: `line_number, application_id, reason` |
+| `superseded.csv` | earlier submissions replaced by a later one: `application_id, replaced_by` |
+| `rule_checks.csv` | `application_id, area_id, check, result, detail` (result is pass, fail or unclear) |
+| `drafts.jsonl` | one draft note per current application |
 
-If an LLM call fails for one application, that application gets an offline draft (`drafted_by: "offline"`) with a review reason. After **3 failures in a row** the LLM is switched off for the rest of the run, and a `WARNING` is printed then and again at the end. If the `LLM_*` variables are missing, the whole run uses offline drafts and prints a warning.
+The rule checks are always done by code, never by the model. If the model fails for one application, that application gets an offline draft and a review reason saying why. After 3 failures in a row the model is switched off for the rest of the run, and a `WARNING` is printed.
 
-Optional: `LLM_TIMEOUT` sets the seconds allowed per request (default 60). Raise it on slow CPU-only machines, e.g. `LLM_TIMEOUT=180`.
+## 2. The review app
 
-## Run the review app
 ```bash
-python -m app                                   # http://127.0.0.1:5000
-python -m app --input data --output output --port 5000
+python -m app                       # http://127.0.0.1:5000
+python -m app --port 5050           # if port 5000 is busy
 ```
-The folders can also be set with `APP_INPUT_DIR` and `APP_OUTPUT_DIR`. Run the pipeline first: the app reads `drafts.jsonl` and `rule_checks.csv` from the output folder, and the original applications from the input folder.
 
-- **List page:** filter by status/decision, area, tag and needs_review, or search the text.
-- **Detail page:** the application, the rule checks (green pass, red fail, amber unclear), the draft labelled **"AI DRAFT – not a decision"** with `drafted_by`/`model`, and the decision form. The choices are book an induction, ask for more information, or decline; decline requires a reason. The reviewer's name is required.
-- **Storage:** decisions are kept in `output/decisions.db` (SQLite), separate from the drafts, with an append-only history.
-- **Export decisions.csv** (link in the header) downloads `decisions.csv` and also writes it to `output/decisions.csv`.
+By default it reads `output/` (drafts and rule checks) and `data/` (the original applications). Other folders: `--input DIR --output DIR`.
 
-Screen recording: _link to be added_.
+- **List page:** filter by decision, area, tag and needs review, or search the text.
+- **Application page:** the application, the rule checks (green pass, red fail, amber unclear), the draft in a box marked **"AI DRAFT – not a decision"**, and the decision form.
+- **Decide:** book an induction, ask for more information, or decline (a reason is required). Enter your name as reviewer. Every change is kept in a history on the same page.
+- **Export decisions.csv** (top right): downloads one row per decided application (its current decision) and also saves it as `output/decisions.csv`.
 
-## Run the evaluation
+Decisions are stored in `output/decisions.db` (SQLite), separate from the drafts. To start the review again, delete that file.
+
+## 3. Tests and evaluation
+
 ```bash
-python -m eval.run_eval --offline --output output/eval_offline.md   # keyword drafter
-python -m eval.run_eval --runs 3                                    # LLM from .env -> output/eval.md
-python -m eval.run_eval --runs 3 --output output/eval_hosted.md     # with a hosted model in .env
+python -m pytest -q                                             # tests: loader, dedupe, rules
+python -m eval.run_eval --offline --output my_output/eval_offline.md   # evaluate the offline drafter
+python -m eval.run_eval --runs 3 --output my_output/eval.md            # evaluate the model in .env
 ```
-It drafts every sample in `data/labelled_sample.jsonl` N times and reports:
-- tag precision, recall and F1 (per tag and overall);
-- agreement between the **text-based** needs_review flag and the staff label (the sample has no rule data);
-- the mismatched cases;
-- run-to-run stability;
-- seconds per draft (mean, p50, p95).
 
-Every number in the report is computed by the script.
+The evaluation drafts the 30 hand-labelled samples in `data/labelled_sample.jsonl` (3 times by default). It reports:
+- how well the tags and the "needs review" flag match the staff labels;
+- which cases went wrong;
+- how much the results change between runs;
+- seconds per draft.
 
-## Run the tests
+Every number comes from the script. Only the text-based "needs review" flag is compared, because the samples have no ages, areas or availability.
+
+## 4. Using a language model
+
+Any OpenAI-compatible endpoint works. Copy the example settings file and fill it in:
+
 ```bash
-python -m pytest -q
+copy .env.example .env               # macOS/Linux: cp .env.example .env
 ```
-The tests cover the loader, dedupe and rule checks, including the induction expiry boundary, Feb 29, time-zone shifts and the 60-minute overlap.
 
-## Local model
+| Setting | Local (Ollama) | Hosted (Groq, free tier) |
+|---|---|---|
+| `LLM_BASE_URL` | `http://localhost:11434/v1` | `https://api.groq.com/openai/v1` |
+| `LLM_MODEL` | `qwen2.5:3b-instruct` | `qwen/qwen3.8-27b` |
+| `LLM_API_KEY` | `ollama` | your key from https://console.groq.com/keys |
+| `LLM_TIMEOUT` (optional) | e.g. `180` on a slow laptop | leave empty (default 60 s) |
+
+For the local model, install [Ollama](https://ollama.com) first, then run `ollama pull qwen2.5:3b-instruct`.
+To check the setup and time one draft, run `python -m eval.model_info`. It prints the model, the Ollama version, the parameter count and the quantisation.
+
+The model only sees the application id, the free-text fields, the requested areas and the rule results (pass, fail or unclear). It never sees names, contact details or dates of birth. See DESIGN.md.
+
+---
+
+## Results
+
+### Which model produced `output/`
+`output/drafts.jsonl` has 205 drafts:
+- **110 were drafted by `qwen/qwen3.8-27b` on Groq** (`drafted_by: "llm"`).
+- **95 are offline drafts** (`drafted_by: "offline"`). Partway through the run, Groq's free limit of 200,000 tokens per day ran out. After 3 failures the model was switched off and the rest were drafted offline. Each of these drafts says so in its review reasons, and the warning is in `output/pipeline_run.log`.
+
+`rejected.csv`, `superseded.csv` and `rule_checks.csv` do not depend on the model.
+
+### Local model (bonus)
 | | |
 |---|---|
-| Model | `qwen2.5:3b-instruct` |
-| Parameters | 3.1B |
-| Quantisation | Q4_K_M (GGUF) |
+| Model | `qwen2.5:3b-instruct`, 3.1B parameters, Q4_K_M quantisation (GGUF) |
 | Runtime | Ollama 0.40.21 |
-| Hardware | Laptop, 12th Gen Intel Core i7-1255U (CPU), Intel Iris Xe Graphics (integrated), 16 GB RAM |
-| Inference | CPU only (Ollama `/api/ps` shows `size_vram: 0`; the Iris Xe is not used) |
-| One draft | **11 s to 60 s**, measured with `python -m eval.model_info` (see below). Eval over 90 drafts: mean 14.70 s, p50 14.23 s, p95 21.73 s |
+| Hardware | Laptop: Intel Core i7-1255U (12th Gen), Intel Iris Xe Graphics (integrated), 16 GB RAM |
+| Runs on | CPU only (Ollama reports `size_vram: 0`) |
+| Time per draft | about 15 s on average (eval: mean 14.70 s, p50 14.23 s, p95 21.73 s), but **11 s to 60 s** depending on how hot the laptop was |
 
-Set it up:
-```bash
-ollama pull qwen2.5:3b-instruct
-# .env
-LLM_BASE_URL=http://localhost:11434/v1
-LLM_MODEL=qwen2.5:3b-instruct
-LLM_API_KEY=ollama
-python -m eval.model_info      # prints model, Ollama version, parameters, quantisation; times one draft
-ollama --version               # runtime version
-ollama show qwen2.5:3b-instruct
-```
+**Why the local model did not draft `output/`:**
+- This 15 W laptop chip slows down under long, continuous load.
+- After about two hours of inference, one draft took 60 s (it was 11 s at the start).
+- During the full run, 3 requests in a row hit the 60 s timeout, so the model was switched off and most drafts fell back to offline.
 
-### Time per draft varies a lot on this laptop (CPU throttling)
-- At 19:10 IST: 10.8 s per draft once the model was loaded, 23.2 s for the first draft including loading.
-- During the 3-run eval (90 drafts, 19:40–20:01): mean 14.70 s, p95 21.73 s, no failures.
-- At about 20:50 IST, after roughly two hours of continuous inference: **59.8 s** per draft once loaded, **122.4 s** for the first draft including loading.
+For a full local run, plug the laptop in, choose Windows "Best performance", set `LLM_TIMEOUT=180`, and allow 1–3 hours.
 
-The i7-1255U is a 15 W laptop chip. After sustained load it slows down (heat and power limits, and slower still on battery or in a power-saving mode). The **full pipeline run with the local model failed for this reason**:
-- Prompts there are longer than in the eval, because they include rule results and sometimes several areas.
-- 3 requests in a row hit the 60 s timeout, so the safeguard switched the LLM off.
-- 161 of 205 drafts fell back to offline.
+### Local vs hosted on the labelled sample (30 samples × 3 runs)
+Copied from `output/eval.md` (local), `output/eval_hosted.md` (hosted) and `output/eval_offline.md`.
 
-That is why `output/` was drafted with the hosted model, and why `LLM_TIMEOUT` and the loud warning were added. For a full local run: plug in, choose Windows "Best performance", set `LLM_TIMEOUT=180`, and expect roughly 1–3 hours for 205 drafts.
-
-### Hosted model used for comparison and for `output/`
-Groq (free tier), `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=qwen/qwen3.8-27b`, key from https://console.groq.com/keys.
-To use it, put those three values in `.env`, or export them in your shell (exported values take priority over `.env`).
-
-### Local vs hosted (from `output/eval.md` and `output/eval_hosted.md`)
-| Metric (30 samples × 3 runs) | Local qwen2.5:3b-instruct (Ollama, i7-1255U laptop) | Hosted qwen/qwen3.8-27b (Groq free tier) | Offline keyword drafter |
+| Metric | Local qwen2.5:3b-instruct | Hosted qwen/qwen3.8-27b | Offline keywords |
 |---|---|---|---|
-| Tag precision (micro) | 0.727 | 0.951 | 0.953 |
-| Tag recall (micro) | 0.762 | 0.921 | 0.976 |
-| Tag F1 (micro) | 0.744 | 0.935 | 0.965 |
-| needs_review agreement | 1.000 (90/90) | 0.989 (89/90) | 1.000 (90/90) |
-| Samples with identical tags in every run | 30/30 | 29/30 | 30/30 |
-| Samples with identical needs_review in every run | 30/30 | 29/30 | 30/30 |
-| Mean pairwise tag Jaccard across runs | 1.000 | 0.989 | 1.000 |
-| Seconds per draft: mean / p50 / p95 | 14.70 / 14.23 / 21.73 | 8.26 / 8.03 / 15.05 | 0.00 / 0.00 / 0.00 |
-| LLM failures -> offline fallback | 0 | 1 | 0 |
+| Tag precision | 0.727 | 0.951 | 0.953 |
+| Tag recall | 0.762 | 0.921 | 0.976 |
+| Tag F1 | 0.744 | 0.935 | 0.965 |
+| "Needs review" matches staff | 90/90 | 89/90 | 90/90 |
+| Same tags in every run | 30/30 | 29/30 | 30/30 |
+| Seconds per draft (mean / p50 / p95) | 14.70 / 14.23 / 21.73 | 8.26 / 8.03 / 15.05 | 0.00 |
+| Model failures (fell back to offline) | 0 | 1 | – |
 
-Copied from the generated reports (`output/eval.md`, `output/eval_hosted.md`, `output/eval_offline.md`).
-- The larger hosted model tags much better (F1 0.935 vs 0.744) and is faster per draft. Its times include waiting on free-tier rate limits (HTTP 429 + `Retry-After`).
-- needs_review agreement is high for every drafter because the code-side flags (`pipeline/flags.py`) set it. The model can only add to it.
-- The offline drafter's scores are **optimistic**: its keywords and flags were written after reading this sample. Treat it as a baseline, not as a fair test.
+- The bigger hosted model tags much better than the small local one. Its times include waiting on free-tier rate limits.
+- "Needs review" matches well for every drafter because code sets it (`pipeline/flags.py`). The model can only add reasons, never remove them.
+- The offline scores are optimistic: its keywords were written after reading these samples.
 
+---
 
 ## Repository layout
 ```
-pipeline/            python -m pipeline
-  __main__.py        CLI: load -> dedupe -> rules -> drafts
-  loader.py          read + validate lines -> rejected rows
-  dedupe.py          latest submission per person -> superseded rows
-  rules.py           area_open, age, induction, availability (pure Python)
-  flags.py           code-side needs_review reasons (text + rule results)
-  tags.py            allowed tag list
-  draft.py           model input (no personal data) + post-validation of drafts
-  drafter_offline.py keyword drafter
-  drafter_llm.py     OpenAI-compatible chat completions client
-  text.py, writer.py helpers
-app/                 python -m app (Flask, SQLite, Jinja templates)
-eval/                run_eval.py (report), model_info.py (model details + timing)
-tests/               pytest: loader, dedupe, rules
-data/                input files as supplied (never edited)
-output/              pipeline results drafted by qwen/qwen3.8-27b (Groq); eval reports (local, hosted, offline)
+pipeline/   the pipeline (python -m pipeline)
+  __main__.py         command line: load -> dedupe -> rules -> drafts
+  loader.py           read and validate lines -> rejected.csv
+  dedupe.py           keep each person's latest submission -> superseded.csv
+  rules.py            area_open, age, induction, availability -> rule_checks.csv
+  flags.py            code-side "needs review" reasons
+  tags.py             allowed tag list
+  draft.py            what the model sees + checks on every draft
+  drafter_offline.py  keyword drafter (no network)
+  drafter_llm.py      OpenAI-compatible model client
+  text.py, writer.py  small helpers
+app/        the review app (python -m app): Flask, SQLite, templates
+eval/       run_eval.py (evaluation report), model_info.py (model details + timing)
+tests/      pytest tests for loader, dedupe and rules
+data/       the input files, unchanged
+output/     results: pipeline files, eval reports, decisions.csv
 ```
 
 ## Troubleshooting
-- **`ZoneInfoNotFoundError` / no time zone found:** run `pip install -r requirements.txt` (installs `tzdata`).
-- **All drafts say `drafted_by: offline` without `--offline`:** check that `.env` has `LLM_BASE_URL` and `LLM_MODEL`, and that the server is running (`ollama serve`, or open the Ollama app). Read the `review_reasons` in `drafts.jsonl` for the error.
-- **Very slow drafts / `ReadTimeout`:** the first call loads the model. CPU-only laptops slow down under sustained load (see above). Raise `LLM_TIMEOUT`, plug in, and use `--limit 5` while testing.
-- **`WARNING: LLM switched off after 3 failures in a row`:** the endpoint is down, rate-limited or too slow. The rest of the run uses offline drafts. Fix the cause and run again.
-- **HTTP 400 from a provider:** some do not support JSON mode. The client retries without it automatically.
-- **`ModuleNotFoundError: pipeline`:** run the commands from the repository root.
-- **Port 5000 in use** (common on macOS): `python -m app --port 5050`.
-- **Start the review over:** delete `output/decisions.db`.
+| Problem | Fix |
+|---|---|
+| `ModuleNotFoundError` | Activate the venv and run commands from the repository folder. |
+| `ZoneInfoNotFoundError` | `pip install -r requirements.txt` (installs `tzdata`, needed on Windows). |
+| All drafts are `offline` without `--offline` | Check `.env` has `LLM_BASE_URL` and `LLM_MODEL`, and that Ollama is running. The reason is in each draft's `review_reasons`. |
+| `WARNING: LLM switched off after 3 failures in a row` | The model is down, rate-limited or too slow. Raise `LLM_TIMEOUT` or try again later. |
+| Very slow drafts | The first draft loads the model. Use `--limit 5` while testing. |
+| Port 5000 is busy | `python -m app --port 5050` |

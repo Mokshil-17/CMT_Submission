@@ -7,5 +7,6 @@ venv/
 .pytest_cache/
 Problem_Statement.pdf
 .env.*
-!.env.example.env.*
 !.env.example
+NOTES.md
+my_output/
