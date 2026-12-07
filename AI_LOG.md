@@ -25,3 +25,8 @@
 - What: the AI's retry logic waited 1 s and 2 s; Groq's free tier answered HTTP 429, so 42/90 hosted drafts fell back to offline.
 - How noticed: fallback count and "LLM draft failed (HTTPError)" reasons in the mismatched-cases table.
 - Fix: on 429 wait for the server's `Retry-After` (max 60 s).
+
+### 2026-12-07 — full local run silently became mostly offline (timeout + safeguard)
+- What: the AI started the full 205-application pipeline run on the local model (qwen2.5:3b-instruct, CPU only on an i7-1255U laptop) with a fixed 60 s timeout. As the laptop throttled under sustained load, one draft went from 10.8 s (19:10) to 59.8 s warm / 122.4 s cold (about 20:50). Three requests in a row timed out (ReadTimeout, up to 194 s with retries), the 3-failure safeguard switched the LLM off, and **161/205 drafts were offline** (44 llm). The only signal was a review reason inside each draft.
+- How noticed: when I asked how long the run had left, the AI counted drafts by `drafted_by` and saw the fallback reasons ("LLM draft failed (RuntimeError)" ×158, "ReadTimeout" ×3). `python -m eval.model_info` then showed the 60 s warm time, and Ollama `/api/ps` showed `size_vram: 0` (CPU only).
+- Change (my decision): `output/` drafted with the hosted model `qwen/qwen3.8-27b` on Groq; the local model stays measured in `output/eval.md` (3 runs, 0 fallbacks). Added optional `LLM_TIMEOUT` and a loud WARNING when the safeguard trips (PR #8). The README documents the throttling and the 11–60 s range.

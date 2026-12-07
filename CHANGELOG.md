@@ -11,6 +11,8 @@ All notable changes to this project are documented here.
 - Review app (`python -m app`): list with filters (status, area, tag, needs_review, text search), detail page with application, colour-coded rule checks, draft labelled "AI DRAFT – not a decision", decision form (book induction / more info / decline with required reason, reviewer name), append-only history in SQLite, `/export` -> decisions.csv.
 - DESIGN.md and full README (setup, pipeline, app, eval, tests, local model, local-vs-hosted comparison, troubleshooting).
 ### Changed
+- Optional `LLM_TIMEOUT`; a WARNING is printed when the 3-failure safeguard switches the LLM off (and at the end of the run).
+- `output/` drafted with hosted `qwen/qwen3.8-27b` (Groq); local model results kept in `output/eval.md`.
 - LLM client waits for `Retry-After` on HTTP 429; `.gitignore` covers all `.env.*` except `.env.example`.
 - LLM prompt: tag definitions, "as few tags as possible", evidence first; allowed tags only in the system prompt.
 - Rule-check details (which can contain ages) are no longer sent to the model; only area/check/result.

@@ -2,6 +2,8 @@
 
 **The model drafts. A person decides.** This is a command-line pipeline that checks makerspace applications against the rules in `areas.json` and drafts a note for each one, plus a small web app where staff read the drafts and record their own decisions.
 
+> **Which model produced `output/`:** the committed `output/drafts.jsonl` was drafted by the **hosted model `qwen/qwen3.8-27b` on Groq** (free tier), not by the local model. Each draft records `drafted_by` and `model`; any application whose LLM call failed has `drafted_by: "offline"` and a review reason. The local model (`qwen2.5:3b-instruct`) is measured in `output/eval.md`; see [Local model](#local-model) for why it did not draft `output/`.
+
 See [DESIGN.md](DESIGN.md) for how it works, [CHANGELOG.md](CHANGELOG.md) for versions and [AI_LOG.md](AI_LOG.md) for how AI was used.
 
 ## Prerequisites
@@ -41,7 +43,9 @@ It writes these files to the output folder (created if missing):
 | `rule_checks.csv` | `application_id, area_id, check, result, detail` |
 | `drafts.jsonl` | one draft per current application (written line by line) |
 
-If an LLM call fails for one application, that application gets an offline draft (`drafted_by: "offline"`) with a review reason. If the `LLM_*` variables are missing, the whole run uses offline drafts and prints a warning.
+If an LLM call fails for one application, that application gets an offline draft (`drafted_by: "offline"`) with a review reason. After **3 failures in a row** the LLM is switched off for the rest of the run, and a `WARNING` is printed then and again at the end. If the `LLM_*` variables are missing, the whole run uses offline drafts and prints a warning.
+
+Optional: `LLM_TIMEOUT` sets the seconds allowed per request (default 60). Raise it on slow CPU-only machines, e.g. `LLM_TIMEOUT=180`.
 
 ## Run the review app
 ```bash
@@ -86,7 +90,8 @@ The tests cover the loader, dedupe and rule checks, including the induction expi
 | Quantisation | Q4_K_M (GGUF) |
 | Runtime | Ollama 0.40.21 |
 | Hardware | Laptop, 12th Gen Intel Core i7-1255U (CPU), Intel Iris Xe Graphics (integrated), 16 GB RAM |
-| One draft | 10.8 s warm, 23.2 s first call including model load (`python -m eval.model_info`) |
+| Inference | CPU only (Ollama `/api/ps` shows `size_vram: 0`; the Iris Xe is not used) |
+| One draft | **11 s to 60 s**, measured with `python -m eval.model_info` (see below). Eval over 90 drafts: mean 14.70 s, p50 14.23 s, p95 21.73 s |
 
 Set it up:
 ```bash
@@ -100,7 +105,19 @@ ollama --version               # runtime version
 ollama show qwen2.5:3b-instruct
 ```
 
-### Hosted model used for comparison
+### Time per draft varies a lot on this laptop (CPU throttling)
+- At 19:10 IST: 10.8 s per draft once the model was loaded, 23.2 s for the first draft including loading.
+- During the 3-run eval (90 drafts, 19:40–20:01): mean 14.70 s, p95 21.73 s, no failures.
+- At about 20:50 IST, after roughly two hours of continuous inference: **59.8 s** per draft once loaded, **122.4 s** for the first draft including loading.
+
+The i7-1255U is a 15 W laptop chip. After sustained load it slows down (heat and power limits, and slower still on battery or in a power-saving mode). The **full pipeline run with the local model failed for this reason**:
+- Prompts there are longer than in the eval, because they include rule results and sometimes several areas.
+- 3 requests in a row hit the 60 s timeout, so the safeguard switched the LLM off.
+- 161 of 205 drafts fell back to offline.
+
+That is why `output/` was drafted with the hosted model, and why `LLM_TIMEOUT` and the loud warning were added. For a full local run: plug in, choose Windows "Best performance", set `LLM_TIMEOUT=180`, and expect roughly 1–3 hours for 205 drafts.
+
+### Hosted model used for comparison and for `output/`
 Groq (free tier), `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=qwen/qwen3.8-27b`, key from https://console.groq.com/keys.
 To use it, put those three values in `.env`, or export them in your shell (exported values take priority over `.env`).
 
@@ -140,13 +157,14 @@ app/                 python -m app (Flask, SQLite, Jinja templates)
 eval/                run_eval.py (report), model_info.py (model details + timing)
 tests/               pytest: loader, dedupe, rules
 data/                input files as supplied (never edited)
-output/              results from a run with the local model
+output/              pipeline results drafted by qwen/qwen3.8-27b (Groq); eval reports (local, hosted, offline)
 ```
 
 ## Troubleshooting
 - **`ZoneInfoNotFoundError` / no time zone found:** run `pip install -r requirements.txt` (installs `tzdata`).
 - **All drafts say `drafted_by: offline` without `--offline`:** check that `.env` has `LLM_BASE_URL` and `LLM_MODEL`, and that the server is running (`ollama serve`, or open the Ollama app). Read the `review_reasons` in `drafts.jsonl` for the error.
-- **Very slow drafts:** the first call loads the model. Use `--limit 5` while testing.
+- **Very slow drafts / `ReadTimeout`:** the first call loads the model. CPU-only laptops slow down under sustained load (see above). Raise `LLM_TIMEOUT`, plug in, and use `--limit 5` while testing.
+- **`WARNING: LLM switched off after 3 failures in a row`:** the endpoint is down, rate-limited or too slow. The rest of the run uses offline drafts. Fix the cause and run again.
 - **HTTP 400 from a provider:** some do not support JSON mode. The client retries without it automatically.
 - **`ModuleNotFoundError: pipeline`:** run the commands from the repository root.
 - **Port 5000 in use** (common on macOS): `python -m app --port 5050`.
