@@ -6,7 +6,7 @@ This repository has two parts:
 1. **A pipeline** (`python -m pipeline`). It checks makerspace applications against the rules in `areas.json` and drafts a short note for each one.
 2. **A review app** (`python -m app`). Staff read the drafts in it and record their own decisions.
 
-More: [DESIGN.md](DESIGN.md) (how it works) · [CHANGELOG.md](CHANGELOG.md) · [AI_LOG.md](AI_LOG.md) · Screen recording: _link to be added_
+More: [DESIGN.md](DESIGN.md) · [CHANGELOG.md](CHANGELOG.md) · [AI_LOG.md](AI_LOG.md) · Screen recording: [Video Link](https://drive.google.com/file/d/11wJXx4wjNa3uZP-RySgM0lXgKLVuxCUc/view?usp=sharing)
 
 ---
 

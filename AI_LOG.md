@@ -3,8 +3,6 @@
 ## Tools used
 - Claude Code (Claude Opus 5.5): read the brief and data dictionary, profiled the data, wrote code, tests and docs under my direction.
 
-## Where the AI was wrong / where I changed its output
-<!-- Add real entries: what happened, how it was noticed, what was changed. -->
 
 ### 2026-12-07 — offline tag keywords: "fabric" matched "fabrication"
 - What: the AI's textiles pattern `\bfabric` also matched "fabrication", so "I worked in a fabrication shop" was tagged textiles.
@@ -28,10 +26,10 @@
 
 ### 2026-12-07 — full local run silently became mostly offline (timeout + safeguard)
 - What: the AI started the full 205-application pipeline run on the local model (qwen2.5:3b-instruct, CPU only on an i7-1255U laptop) with a fixed 60 s timeout. As the laptop throttled under sustained load, one draft went from 10.8 s (19:10) to 59.8 s warm / 122.4 s cold (about 20:50). Three requests in a row timed out (ReadTimeout, up to 194 s with retries), the 3-failure safeguard switched the LLM off, and **161/205 drafts were offline** (44 llm). The only signal was a review reason inside each draft.
-- How noticed: when I asked how long the run had left, the AI counted drafts by `drafted_by` and saw the fallback reasons ("LLM draft failed (RuntimeError)" ×158, "ReadTimeout" ×3). `python -m eval.model_info` then showed the 60 s warm time, and Ollama `/api/ps` showed `size_vram: 0` (CPU only).
+- How it was noticed: when I saw the counted drafts by `drafted_by` and saw the fallback reasons ("LLM draft failed (RuntimeError)" ×158, "ReadTimeout" ×3). `python -m eval.model_info` with the 60 s warm time, and Ollama `/api/ps` showed `size_vram: 0` (CPU only).
 - Change (my decision): `output/` drafted with the hosted model `qwen/qwen3.8-27b` on Groq; the local model stays measured in `output/eval.md` (3 runs, 0 fallbacks). Added optional `LLM_TIMEOUT` and a loud WARNING when the safeguard trips (PR #8). The README documents the throttling and the 11–60 s range.
 
 ### 2026-12-07 — hosted run hit Groq's daily token limit
 - What: the hosted output run (qwen/qwen3.8-27b on Groq) drafted 110 of 205 applications. Then Groq returned HTTP 429 "tokens per day (TPD): Limit 200000, Used 199237". The two hosted eval runs had already used most of the daily budget. The AI had not checked the per-day token limit before planning the run; it only looked at the per-minute limits.
-- How noticed: progress lines slowed to 61–121 s per draft; the new WARNING printed when the safeguard tripped; one diagnostic request showed the 429 body naming the TPD limit.
-- Decision (mine): commit `output/` as produced (110 llm + 95 offline, each fallback with a review reason) and state the counts in the README, rather than add new re-drafting code just before the deadline.
+- How it was noticed: progress lines slowed to 61–121 s per draft; the new WARNING printed when the safeguard tripped; one diagnostic request showed the 429 body naming the TPD limit.
+- Decision (mine): commit `output/` as produced (110 llm + 95 offline, each fallback with a review reason) and state the counts in the README, rather than add new re-drafting code.
