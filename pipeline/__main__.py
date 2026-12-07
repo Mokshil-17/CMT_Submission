@@ -31,7 +31,7 @@ def make_llm(offline):
     except ValueError as err:
         print(f"warning: {err}; using offline drafts")
         return None
-    print(f"drafting with {llm.model} at {llm.url}")
+    print(f"drafting with {llm.model} at {llm.url} (timeout {llm.timeout:.0f} s)", flush=True)
     return llm
 
 
@@ -47,7 +47,7 @@ def write_drafts(path, current, rules_by_app, config, llm, limit):
             f.flush()
             if llm is not None:
                 print(f"[{number}/{len(apps)}] {app['application_id']} "
-                      f"{draft['drafted_by']} {time.perf_counter() - started:.1f}s")
+                      f"{draft['drafted_by']} {time.perf_counter() - started:.1f}s", flush=True)
     return len(apps)
 
 
@@ -67,10 +67,13 @@ def main(argv=None):
     write_csv(os.path.join(args.output, "rule_checks.csv"),
               ["application_id", "area_id", "check", "result", "detail"],
               [row for rows in rules_by_app.values() for row in rows])
+    llm = make_llm(args.offline)
     drafted = write_drafts(os.path.join(args.output, "drafts.jsonl"), current, rules_by_app,
-                           config, make_llm(args.offline), args.limit)
+                           config, llm, args.limit)
     print(f"loaded {len(applications)}, rejected {len(rejected)}, "
           f"superseded {len(superseded)}, current {len(current)}, drafted {drafted}")
+    if llm is not None and llm.failures_in_a_row >= llm.max_failures_in_a_row:
+        print("WARNING: the LLM was switched off during this run; see review_reasons in drafts.jsonl")
 
 
 if __name__ == "__main__":
