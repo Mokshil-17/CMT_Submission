@@ -25,8 +25,14 @@ def make_llm(offline):
     """Return an LLM drafter, or None when offline. The LLM module is only imported online."""
     if offline:
         return None
-    print("note: LLM drafter not available yet; using offline drafts")
-    return None
+    from pipeline.drafter_llm import LLMDrafter
+    try:
+        llm = LLMDrafter.from_env()
+    except ValueError as err:
+        print(f"warning: {err}; using offline drafts")
+        return None
+    print(f"drafting with {llm.model} at {llm.url}")
+    return llm
 
 
 def write_drafts(path, current, rules_by_app, config, llm, limit):

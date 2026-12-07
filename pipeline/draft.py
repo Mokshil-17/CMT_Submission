@@ -30,8 +30,7 @@ def build_model_input(app, rule_rows, config):
         "requested_areas": [{"area_id": a, "name": areas.get(a, {}).get("name", "unknown area")}
                             for a in app.get("requested_areas", [])],
         "allowed_tags": ALLOWED_TAGS,
-        "rule_results": [{k: r[k] for k in ("area_id", "check", "result", "detail")}
-                         for r in rule_rows],
+        "rule_results": [{k: r[k] for k in ("area_id", "check", "result")} for r in rule_rows],
     }
 
 
