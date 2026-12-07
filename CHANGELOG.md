@@ -7,7 +7,9 @@ All notable changes to this project are documented here.
 - LLM drafter (`pipeline/drafter_llm.py`): OpenAI-compatible chat completions via env vars / .env, temperature 0, max_tokens 400, JSON mode with automatic fallback, timeout + 2 retries, stops calling after 3 failures in a row, per-application fallback to offline.
 - Prompt marks applicant text as untrusted data inside `<application_data>` tags; one synthetic negation example.
 - `python -m eval.model_info`: prints model, Ollama version, parameters, quantisation and times one draft.
+- `python -m eval.run_eval [--offline] [--runs N]`: tag precision/recall/F1 (per tag and micro), text-based needs_review agreement, mismatched cases, run-to-run stability, mean/p50/p95 seconds per draft -> output/eval.md.
 ### Changed
+- LLM prompt: tag definitions, "as few tags as possible", evidence first; allowed tags only in the system prompt.
 - Rule-check details (which can contain ages) are no longer sent to the model; only area/check/result.
 
 ## [0.1] - 2026-12-07
