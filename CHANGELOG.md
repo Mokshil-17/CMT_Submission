@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+### Changed
+- README restructured: quick start first, numbered sections, own runs go to `my_output/` so the committed `output/` is not overwritten.
+- `.gitignore` fixed (a broken `.env` line) and now also ignores `NOTES.md` and `my_output/`; `NOTES.md` removed from the repository.
+- `output/decisions.csv`: decisions recorded in the review app.
+
 ## [1.0] - 2026-12-07
 ### Added
 - LLM drafter (`pipeline/drafter_llm.py`): OpenAI-compatible chat completions via env vars / .env, temperature 0, max_tokens 400, JSON mode with automatic fallback, timeout + 2 retries, stops calling after 3 failures in a row, per-application fallback to offline.
