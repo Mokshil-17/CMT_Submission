@@ -32,7 +32,7 @@ def as_dict(value):
 def normalize(record):
     """Fix wrong-typed optional fields in place so later stages can trust types."""
     record["requested_areas"] = [str(a).strip() for a in as_list(record.get("requested_areas"))
-                                 if str(a).strip()]
+                                 if a is not None and str(a).strip()]
     record["inductions"] = [i for i in as_list(record.get("inductions")) if isinstance(i, dict)]
     record["availability"] = as_dict(record.get("availability"))
     record["availability"]["windows"] = [w for w in as_list(record["availability"].get("windows"))
@@ -49,7 +49,7 @@ def validate(record):
     if not isinstance(record, dict):
         return "line is not a JSON object"
     if is_blank(record.get("application_id")):
-        return "missing application_id"
+        return "missing or non-text application_id"
     applicant = record.get("applicant")
     if not isinstance(applicant, dict):
         return "missing applicant"
