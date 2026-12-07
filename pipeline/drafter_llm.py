@@ -67,6 +67,14 @@ def parse_json_reply(text):
     return value
 
 
+def retry_after_seconds(response, default):
+    """Seconds to wait from a Retry-After header (capped at 60), else default."""
+    try:
+        return min(60.0, float(response.headers.get("Retry-After", default)))
+    except ValueError:
+        return default
+
+
 class LLMDrafter:
     """Calls the chat completions API with timeout and retries."""
 
@@ -99,8 +107,12 @@ class LLMDrafter:
                 {"role": "user", "content": f"<application_data>\n{data}\n</application_data>"}]
 
     def post(self, body):
-        """POST with retries on network errors, 429 and 5xx. Returns the reply text."""
+        """POST with retries on network errors, 429 and 5xx. Returns the reply text.
+
+        On 429 (rate limit) we wait as long as the server's Retry-After header says (max 60 s).
+        """
         for attempt in range(self.retries + 1):
+            wait = 1 + attempt
             try:
                 response = requests.post(self.url, headers=self.headers, json=body,
                                          timeout=self.timeout)
@@ -108,6 +120,8 @@ class LLMDrafter:
                     self.json_mode = False          # server has no JSON mode: retry without it
                     body = {k: v for k, v in body.items() if k != "response_format"}
                     continue
+                if response.status_code == 429:
+                    wait = retry_after_seconds(response, default=5 * (attempt + 1))
                 if response.status_code == 429 or response.status_code >= 500:
                     raise requests.HTTPError(f"HTTP {response.status_code}")
                 response.raise_for_status()
@@ -115,7 +129,7 @@ class LLMDrafter:
             except (requests.RequestException, KeyError, IndexError, ValueError):
                 if attempt == self.retries:
                     raise
-                time.sleep(1 + attempt)
+                time.sleep(wait)
         raise RuntimeError("no reply")
 
     def draft(self, model_input):
